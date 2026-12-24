@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<templates>
+<template autoinsert="false" context="java-members" deleted="false" description="SLF4J logger 欄位" enabled="true" name="slf">${:import(org.slf4j.Logger, org.slf4j.LoggerFactory)}private static final Logger log = LoggerFactory.getLogger(${enclosing_type}.class);
+${cursor}</template>
+<template autoinsert="false" context="java-members" deleted="false" description="Controller GET" enabled="true" name="cget">${:import(org.springframework.web.bind.annotation.RequestMapping, org.springframework.web.bind.annotation.RequestMethod, org.springframework.ui.Model)}@RequestMapping(value = "/${path}", method = RequestMethod.GET)
+public String ${name}(Model model) {
+	${cursor}
+	return "${view}";
+}</template>
+<template autoinsert="false" context="java-members" deleted="false" description="Controller POST(含驗證與轉址)" enabled="true" name="cpost">${:import(org.springframework.web.bind.annotation.RequestMapping, org.springframework.web.bind.annotation.RequestMethod, org.springframework.web.bind.annotation.ModelAttribute, org.springframework.validation.BindingResult, org.springframework.web.servlet.mvc.support.RedirectAttributes)}@RequestMapping(value = "/${path}", method = RequestMethod.POST)
+public String ${name}(@ModelAttribute("${attr}") ${Type} ${attr}, BindingResult result, RedirectAttributes redirect) {
+	if (result.hasErrors()) {
+		return "${view}";
+	}
+	${cursor}
+	return "redirect:/${target}";
+}</template>
+<template autoinsert="false" context="java-members" deleted="false" description="Controller 回傳 JSON" enabled="true" name="cjson">${:import(org.springframework.web.bind.annotation.RequestMapping, org.springframework.web.bind.annotation.RequestMethod, org.springframework.web.bind.annotation.ResponseBody)}@ResponseBody
+@RequestMapping(value = "/${path}", method = RequestMethod.GET)
+public ${Type} ${name}() {
+	${cursor}
+	return null;
+}</template>
+<template autoinsert="false" context="java-members" deleted="false" description="交易方法" enabled="true" name="txm">${:import(org.springframework.transaction.annotation.Transactional)}@Transactional(rollbackFor = Exception.class)
+public void ${name}() {
+	${cursor}
+}</template>
+<template autoinsert="false" context="java-members" deleted="false" description="JUnit 4 測試" enabled="true" name="t4">${:import(org.junit.Test)}@Test
+public void ${name}() {
+	// given
+	${cursor}
+	// when
+
+	// then
+}</template>
+<template autoinsert="false" context="java-statements" deleted="false" description="依 key 分組" enabled="true" name="sgroup">${:import(java.util.List, java.util.Map, java.util.stream.Collectors)}Map&lt;${K}, List&lt;${T}&gt;&gt; ${result} = ${list}.stream().collect(Collectors.groupingBy(${T}::${getter}));
+${cursor}</template>
+<template autoinsert="false" context="java-statements" deleted="false" description="List 轉 Map(重複 key 取第一筆)" enabled="true" name="smap">${:import(java.util.Map, java.util.function.Function, java.util.stream.Collectors)}Map&lt;${K}, ${T}&gt; ${result} = ${list}.stream().collect(Collectors.toMap(${T}::${getter}, Function.identity(), (a, b) -&gt; a));
+${cursor}</template>
+</templates>

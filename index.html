@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 禁止此頁對外連線:貼上的 DDL 不會離開瀏覽器 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>MyBatis CRUD 產生器</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--panel:#fff;--text:#1d2330;--dim:#5d6678;--line:#d5dae3;--accent:#1f5fbf;--on:#fff;--warn:#8a4b00;--warnbg:#fff3df}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--panel:#1c2028;--text:#e4e8ef;--dim:#9aa4b5;--line:#343b48;--accent:#7fb0ff;--on:#10141b;--warn:#ffc979;--warnbg:#33270f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI","Microsoft JhengHei",sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:19px;margin:0}h2{font-size:15px;margin:0 0 8px}
+header p{margin:2px 0 0;color:var(--dim);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;padding:16px 20px}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:16px}
+textarea,input,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+textarea,pre{font:13px/1.5 Consolas,monospace;tab-size:4}
+input[type=checkbox]{width:auto}
+#ddl{height:220px;resize:vertical}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid label{font-size:13px;color:var(--dim)}
+.checks{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
+button{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar select{width:auto;max-width:100%}
+.spacer{flex:1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td input:not([type=checkbox]){min-width:110px;padding:3px 6px}
+pre{margin:0;padding:12px;overflow:auto;max-height:70vh;background:var(--bg);border:1px solid var(--line);border-radius:4px}
+#tplBody{height:60vh;white-space:pre;overflow:auto}
+#warnings{margin:0 0 16px;padding:10px 14px 10px 30px;background:var(--warnbg);color:var(--warn);border-radius:6px;font-size:14px}
+#warnings:empty,[hidden]{display:none!important}
+.hint{color:var(--dim);font-size:13px;margin:8px 0 0}
+</style>
+</head>
+<body>
+<header><h1>MyBatis CRUD 產生器</h1><p>Java 8 / Spring MVC / JSP + jQuery + Bootstrap 5 + DataTables。所有運算都在瀏覽器內完成,DDL 不會儲存也不會送出。</p></header>
+<main>
+<div>
+<section>
+  <h2><label for="ddl">CREATE TABLE 語法</label></h2>
+  <textarea id="ddl" spellcheck="false" placeholder="貼上一個或多個 CREATE TABLE"></textarea>
+  <div class="bar" style="margin:8px 0 0"><button id="sample">載入範例</button><button id="clear">清空</button></div>
+</section>
+<section>
+  <h2>設定</h2>
+  <div class="grid">
+    <label>資料庫<select data-s="dialect"><option value="auto">自動判斷</option><option value="mysql">MySQL / MariaDB</option><option value="oracle">Oracle</option><option value="postgres">PostgreSQL</option><option value="mssql">SQL Server 2012+</option></select></label>
+    <label>日期型別<select data-s="dateMode"><option value="date">java.util.Date</option><option value="time">java.time(MyBatis 3.4.5+)</option></select></label>
+    <label>Base package<input data-s="basePackage"></label>
+    <label>移除資料表前綴(逗號分隔)<input data-s="prefixes"></label>
+    <label>建立稽核欄位<input data-s="createCols"></label>
+    <label>更新稽核欄位<input data-s="updateCols"></label>
+    <label>Oracle 序號名稱<input data-s="seqName"></label>
+    <label>作者(可留空)<input data-s="author"></label>
+    <label>JSON 日期時區(與 JVM 一致)<input data-s="timezone"></label>
+    <label>jQuery 路徑<input data-s="jqueryPath"></label>
+    <label>Bootstrap CSS 路徑<input data-s="bsCssPath"></label>
+    <label>Bootstrap bundle JS 路徑<input data-s="bsJsPath"></label>
+    <label>DataTables CSS 路徑<input data-s="dtCssPath"></label>
+    <label>DataTables JS 路徑<input data-s="dtJsPath"></label>
+    <label>DataTables Bootstrap 5 JS 路徑<input data-s="dtBsJsPath"></label>
+  </div>
+  <div class="checks">
+    <label><input type="checkbox" data-s="oracleSeq"> Oracle 數字主鍵使用序號</label>
+    <label><input type="checkbox" data-s="validation"> 加上 Bean Validation(javax)</label>
+    <label><input type="checkbox" data-s="shared"> 產出共用檔(tag 與 crud-page.js)</label>
+  </div>
+  <p class="hint">設定與模板存在這個瀏覽器的 localStorage。</p>
+</section>
+<section id="colSection" hidden>
+  <div class="bar"><h2 style="margin:0">欄位</h2><select id="tableSel" aria-label="資料表"></select></div>
+  <div class="scroll"><table><thead><tr><th>欄位</th><th>Java 型別</th><th>屬性名</th><th>顯示名稱</th><th>列表</th><th>新增</th><th>更新</th><th>查詢</th></tr></thead><tbody id="cols"></tbody></table></div>
+  <p class="hint">「新增」「更新」各自決定欄位是否出現在該模式的表單,以及 INSERT / UPDATE 語法。</p>
+</section>
+</div>
+<div>
+<ul id="warnings" role="status"></ul>
+<section>
+  <div class="bar">
+    <button id="modeOut">產出結果</button><button id="modeTpl">編輯模板</button><span class="spacer"></span>
+    <button id="zip" class="primary">下載全部 ZIP</button>
+  </div>
+  <div id="outPane">
+    <div class="bar"><select id="fileSel" aria-label="檔案"></select><button id="copy">複製</button></div>
+    <pre id="code"></pre>
+  </div>
+  <div id="tplPane" hidden>
+    <div class="bar"><select id="tplSel" aria-label="模板"></select><button id="tplReset">還原此模板</button><button id="tplExport">匯出</button><button id="tplImport">匯入</button><input type="file" id="tplFile" accept=".json" hidden></div>
+    <label class="hint">輸出路徑<input id="tplPath" spellcheck="false"></label>
+    <label class="hint">內容<textarea id="tplBody" spellcheck="false"></textarea></label>
+    <p class="hint">語法:<code>[[prop]]</code> 取值、<code>[[#formColumns]]…[[/formColumns]]</code> 迴圈或條件、<code>[[^last]],[[/last]]</code> 為否時輸出。可用變數見 README。</p>
+  </div>
+</section>
+</div>
+</main>
+
+<!-- ===================== 預設模板 ===================== -->
+<script type="text/plain" class="tpl" data-id="Entity" data-path="src/main/java/[[packagePath]]/entity/[[entity]].java">
+package [[basePackage]].entity;
+
+[[#imports]]
+import [[name]];
+[[/imports]]
+
+/**
+ * [[tableComment]]
+[[#author]]
+ *
+ * @author [[author]]
+[[/author]]
+ */
+public class [[entity]] implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+[[#columns]]
+    /** [[comment]] */
+[[#vNotNull]]
+    @NotNull
+[[/vNotNull]]
+[[#vSize]]
+    @Size([[#required]]min = 1, [[/required]]max = [[length]])
+[[/vSize]]
+[[#datePattern]]
+    @DateTimeFormat(pattern = "[[datePattern]]")
+    @JsonFormat(pattern = "[[datePattern]]"[[#isUtilDate]], timezone = "[[timezone]]"[[/isUtilDate]])
+[[/datePattern]]
+[[#jsonString]]
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+[[/jsonString]]
+[[#isBinary]]
+    @JsonIgnore
+[[/isBinary]]
+    private [[javaType]] [[prop]];
+
+[[/columns]]
+[[#columns]]
+    public [[javaType]] get[[accessor]]() {
+        return [[prop]];
+    }
+
+    public void set[[accessor]]([[javaType]] [[prop]]) {
+        this.[[prop]] = [[prop]];
+    }
+
+[[/columns]]
+}
+</script>
+
+<script type="text/plain" class="tpl" data-id="Mapper" data-path="src/main/java/[[packagePath]]/mapper/[[entity]]Mapper.java">
+package [[basePackage]].mapper;
+
+import java.util.List;
+
+import org.apache.ibatis.annotations.Param;
+
+import [[basePackage]].entity.[[entity]];
+[[#pkImports]]
+import [[name]];
+[[/pkImports]]
+
+public interface [[entity]]Mapper {
+
+    [[entity]] selectByPrimaryKey([[pkMapperParams]]);
+
+    List<[[entity]]> selectPage(@Param("q") [[entity]] query, @Param("offset") int offset, @Param("limit") int limit);
+
+    int count(@Param("q") [[entity]] query);
+
+    int insert([[entity]] [[entityVar]]);
+
+[[#hasUpdate]]
+    int update([[entity]] [[entityVar]]);
+
+[[/hasUpdate]]
+    int deleteByPrimaryKey([[pkMapperParams]]);
+}
+</script>
+
+<script type="text/plain" class="tpl" data-id="Mapper XML" data-path="src/main/resources/mapper/[[entity]]Mapper.xml">
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="[[basePackage]].mapper.[[entity]]Mapper">
+
+    <resultMap id="BaseResultMap" type="[[basePackage]].entity.[[entity]]">
+[[#pk]]
+        <id column="[[name]]" property="[[prop]]" jdbcType="[[jdbcType]]"/>
+[[/pk]]
+[[#nonPk]]
+        <result column="[[name]]" property="[[prop]]" jdbcType="[[jdbcType]]"/>
+[[/nonPk]]
+    </resultMap>
+
+    <sql id="Columns">
+[[#columns]]
+        [[sqlName]][[^last]],[[/last]]
+[[/columns]]
+    </sql>
+
+    <sql id="Where">
+        <where>
+[[#searchColumns]]
+[[#isString]]
+            <if test="q.[[prop]] != null and q.[[prop]] != ''">
+                <bind name="[[prop]]Like" value="'%' + q.[[prop]] + '%'"/>
+                AND [[sqlName]] LIKE #{[[prop]]Like}
+            </if>
+[[/isString]]
+[[^isString]]
+            <if test="q.[[prop]] != null">
+                AND [[sqlName]] = #{q.[[prop]],jdbcType=[[jdbcType]]}
+            </if>
+[[/isString]]
+[[/searchColumns]]
+        </where>
+    </sql>
+
+    <select id="selectByPrimaryKey" resultMap="BaseResultMap">
+        SELECT <include refid="Columns"/>
+        FROM [[sqlTable]]
+        WHERE [[#pk]][[^first]] AND [[/first]][[sqlName]] = #{[[prop]],jdbcType=[[jdbcType]]}[[/pk]]
+    </select>
+
+    <select id="selectPage" resultMap="BaseResultMap">
+[[#oracle]]
+        SELECT * FROM (
+            SELECT t.*, ROWNUM rn FROM (
+                SELECT <include refid="Columns"/>
+                FROM [[sqlTable]]
+                <include refid="Where"/>
+                ORDER BY [[orderBy]]
+            ) t WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE rn &gt; #{offset}
+[[/oracle]]
+[[^oracle]]
+        SELECT <include refid="Columns"/>
+        FROM [[sqlTable]]
+        <include refid="Where"/>
+        ORDER BY [[orderBy]]
+[[#mssql]]
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+[[/mssql]]
+[[^mssql]]
+        LIMIT #{limit} OFFSET #{offset}
+[[/mssql]]
+[[/oracle]]
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM [[sqlTable]]
+        <include refid="Where"/>
+    </select>
+
+    <insert id="insert"[[#identityKey]] useGeneratedKeys="true" keyProperty="[[prop]]" keyColumn="[[name]]"[[/identityKey]]>
+[[#sequenceKey]]
+        <selectKey keyProperty="[[prop]]" resultType="[[javaTypeFull]]" order="BEFORE">
+            SELECT [[sequence]].NEXTVAL FROM DUAL
+        </selectKey>
+[[/sequenceKey]]
+        INSERT INTO [[sqlTable]] (
+[[#insertColumns]]
+            [[sqlName]][[^last]],[[/last]]
+[[/insertColumns]]
+        ) VALUES (
+[[#insertColumns]]
+            [[#auditNow]]CURRENT_TIMESTAMP[[/auditNow]][[^auditNow]]#{[[prop]],jdbcType=[[jdbcType]]}[[/auditNow]][[^last]],[[/last]]
+[[/insertColumns]]
+        )
+    </insert>
+[[#hasUpdate]]
+
+    <update id="update">
+        UPDATE [[sqlTable]]
+        SET
+[[#updateColumns]]
+            [[sqlName]] = [[#auditNow]]CURRENT_TIMESTAMP[[/auditNow]][[^auditNow]]#{[[prop]],jdbcType=[[jdbcType]]}[[/auditNow]][[^last]],[[/last]]
+[[/updateColumns]]
+        WHERE [[#pk]][[^first]] AND [[/first]][[sqlName]] = #{[[prop]],jdbcType=[[jdbcType]]}[[/pk]]
+    </update>
+[[/hasUpdate]]
+
+    <delete id="deleteByPrimaryKey">
+        DELETE FROM [[sqlTable]]
+        WHERE [[#pk]][[^first]] AND [[/first]][[sqlName]] = #{[[prop]],jdbcType=[[jdbcType]]}[[/pk]]
+    </delete>
+</mapper>
+</script>
+
+<script type="text/plain" class="tpl" data-id="Service" data-path="src/main/java/[[packagePath]]/service/[[entity]]Service.java">
+package [[basePackage]].service;
+
+import java.util.List;
+
+import [[basePackage]].entity.[[entity]];
+[[#pkImports]]
+import [[name]];
+[[/pkImports]]
+
+public interface [[entity]]Service {
+
+    [[entity]] findById([[pkParams]]);
+
+    List<[[entity]]> findPage([[entity]] query, int page, int size);
+
+    int count([[entity]] query);
+
+    void create([[entity]] [[entityVar]]);
+
+[[#hasUpdate]]
+    /** @return 更新筆數,0 代表資料已不存在 */
+    int update([[entity]] [[entityVar]]);
+
+[[/hasUpdate]]
+    int delete([[pkParams]]);
+}
+</script>
+
+<script type="text/plain" class="tpl" data-id="ServiceImpl" data-path="src/main/java/[[packagePath]]/service/impl/[[entity]]ServiceImpl.java">
+package [[basePackage]].service.impl;
+
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import [[basePackage]].entity.[[entity]];
+import [[basePackage]].mapper.[[entity]]Mapper;
+import [[basePackage]].service.[[entity]]Service;
+[[#pkImports]]
+import [[name]];
+[[/pkImports]]
+
+@Service
+@Transactional(rollbackFor = Exception.class)
+public class [[entity]]ServiceImpl implements [[entity]]Service {
+
+    private final [[entity]]Mapper mapper;
+
+    public [[entity]]ServiceImpl([[entity]]Mapper mapper) {
+        this.mapper = mapper;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public [[entity]] findById([[pkParams]]) {
+        return mapper.selectByPrimaryKey([[pkArgs]]);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<[[entity]]> findPage([[entity]] query, int page, int size) {
+        return mapper.selectPage(query, (page - 1) * size, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int count([[entity]] query) {
+        return mapper.count(query);
+    }
+
+    @Override
+    public void create([[entity]] [[entityVar]]) {
+[[#manualAuditCreate]]
+        // TODO [[entityVar]].set[[accessor]](目前使用者);
+[[/manualAuditCreate]]
+        mapper.insert([[entityVar]]);
+    }
+
+[[#hasUpdate]]
+    @Override
+    public int update([[entity]] [[entityVar]]) {
+[[#manualAuditUpdate]]
+        // TODO [[entityVar]].set[[accessor]](目前使用者);
+[[/manualAuditUpdate]]
+        return mapper.update([[entityVar]]);
+    }
+
+[[/hasUpdate]]
+    @Override
+    public int delete([[pkParams]]) {
+        return mapper.deleteByPrimaryKey([[pkArgs]]);
+    }
+}
+</script>
+
+<script type="text/plain" class="tpl" data-id="Controller" data-path="src/main/java/[[packagePath]]/controller/[[entity]]Controller.java">
+package [[basePackage]].controller;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+[[#validation]]
+import javax.validation.Valid;
+
+[[/validation]]
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.bind.annotation.InitBinder;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import [[basePackage]].entity.[[entity]];
+import [[basePackage]].service.[[entity]]Service;
+[[#pkImports]]
+import [[name]];
+[[/pkImports]]
+
+@Controller
+@RequestMapping("/[[entityVar]]")
+public class [[entity]]Controller {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final [[entity]]Service service;
+
+    public [[entity]]Controller([[entity]]Service service) {
+        this.service = service;
+    }
+[[#hasBlocked]]
+
+    /** 不在表單上的欄位不接受由 request 帶入 */
+    @InitBinder("[[entityVar]]")
+    public void initBinder(WebDataBinder binder) {
+        binder.setDisallowedFields([[#blockedColumns]]"[[prop]]"[[^last]], [[/last]][[/blockedColumns]]);
+    }
+[[/hasBlocked]]
+
+    /** 頁面外框,資料由 [[entityVar]].js 與 crud-page.js 以 Ajax 取得 */
+    @RequestMapping(method = RequestMethod.GET)
+    public String page() {
+        return "[[entityVar]]/list";
+    }
+
+    @RequestMapping(value = "/api/list", method = RequestMethod.GET)
+    public ResponseEntity<Map<String, Object>> list(@ModelAttribute("query") [[entity]] query, BindingResult result,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        if (result.hasErrors()) {
+            return invalid(result);
+        }
+        int limit = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+        int total = service.count(query);
+        int totalPages = Math.max(1, (total + limit - 1) / limit);
+        int current = Math.min(Math.max(1, page), totalPages);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("rows", service.findPage(query, current, limit));
+        body.put("total", total);
+        body.put("page", current);
+        body.put("totalPages", totalPages);
+        return ResponseEntity.ok(body);
+    }
+
+    @RequestMapping(value = "/api/create", method = RequestMethod.POST)
+    public ResponseEntity<Map<String, Object>> create([[#validation]]@Valid [[/validation]]@ModelAttribute("[[entityVar]]") [[entity]] [[entityVar]],
+            BindingResult result) {
+        if (result.hasErrors()) {
+            return invalid(result);
+        }
+        try {
+            service.create([[entityVar]]);
+        } catch (DuplicateKeyException e) {
+            return message(HttpStatus.CONFLICT, "資料重複");
+        }
+        return message(HttpStatus.OK, "新增成功");
+    }
+
+[[#hasUpdate]]
+    @RequestMapping(value = "/api/detail", method = RequestMethod.GET)
+    public ResponseEntity<?> detail([[pkRequestParams]]) {
+        [[entity]] [[entityVar]] = service.findById([[pkArgs]]);
+        return [[entityVar]] == null ? message(HttpStatus.NOT_FOUND, "資料不存在") : ResponseEntity.ok([[entityVar]]);
+    }
+
+    @RequestMapping(value = "/api/update", method = RequestMethod.POST)
+    public ResponseEntity<Map<String, Object>> update([[#validation]]@Valid [[/validation]]@ModelAttribute("[[entityVar]]") [[entity]] [[entityVar]],
+            BindingResult result) {
+        if (result.hasErrors()) {
+            return invalid(result);
+        }
+        try {
+            return service.update([[entityVar]]) > 0 ? message(HttpStatus.OK, "更新成功")
+                    : message(HttpStatus.NOT_FOUND, "資料不存在");
+        } catch (DuplicateKeyException e) {
+            return message(HttpStatus.CONFLICT, "資料重複");
+        }
+    }
+
+[[/hasUpdate]]
+    @RequestMapping(value = "/api/delete", method = RequestMethod.POST)
+    public ResponseEntity<Map<String, Object>> delete([[pkRequestParams]]) {
+        return service.delete([[pkArgs]]) > 0 ? message(HttpStatus.OK, "刪除成功")
+                : message(HttpStatus.NOT_FOUND, "資料不存在");
+    }
+
+    private static ResponseEntity<Map<String, Object>> message(HttpStatus status, String text) {
+        return ResponseEntity.status(status).body(Collections.<String, Object>singletonMap("message", text));
+    }
+
+    private static ResponseEntity<Map<String, Object>> invalid(BindingResult result) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (FieldError e : result.getFieldErrors()) {
+            errors.put(e.getField(), e.isBindingFailure() ? "格式不正確" : e.getDefaultMessage());
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "請檢查輸入內容");
+        body.put("fieldErrors", errors);
+        return ResponseEntity.badRequest().body(body);
+    }
+}
+</script>
+
+<script type="text/plain" class="tpl" data-id="list.jsp" data-path="src/main/webapp/WEB-INF/views/[[entityVar]]/list.jsp">
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="ui" tagdir="/WEB-INF/tags/ui"%>
+<ui:layout title="[[tableLabelAttr]]" script="/static/js/[[entityVar]].js">
+<ui:crudPage id="[[entityVar]]Page" title="[[tableLabelAttr]]" api="/[[entityVar]]/api" keys="[[#pk]][[prop]][[^last]],[[/last]][[/pk]]">
+[[#hasSearch]]
+
+    <ui:searchForm>
+[[#searchColumns]]
+        <ui:searchField name="[[prop]]" label="[[labelAttr]]"[[#isNumber]] type="number"[[/isNumber]]/>
+[[/searchColumns]]
+    </ui:searchForm>
+[[/hasSearch]]
+
+    <ui:dataTable[[^hasUpdate]] editable="false"[[/hasUpdate]]>
+[[#listColumns]]
+        <ui:col name="[[prop]]" label="[[labelAttr]]"/>
+[[/listColumns]]
+    </ui:dataTable>
+
+    <ui:formModal>
+[[#pk]]
+[[#generated]]
+        <ui:field name="[[prop]]" type="hidden" pk="generated"/>
+[[/generated]]
+[[^generated]]
+        <ui:field name="[[prop]]" label="[[labelAttr]]" type="[[inputType]]" pk="manual" required="true"[[#maxLen]] maxlength="[[maxLen]]"[[/maxLen]]/>
+[[/generated]]
+[[/pk]]
+[[#formColumns]]
+        <ui:field name="[[prop]]" label="[[labelAttr]]" type="[[fieldType]]"[[#required]] required="true"[[/required]][[#maxLen]] maxlength="[[maxLen]]"[[/maxLen]][[#step]] step="[[step]]"[[/step]][[#placeholder]] placeholder="[[placeholder]]"[[/placeholder]][[#only]] only="[[only]]"[[/only]]/>
+[[/formColumns]]
+    </ui:formModal>
+
+</ui:crudPage>
+</ui:layout>
+</script>
+
+<script type="text/plain" class="tpl" data-id="page.js" data-path="src/main/webapp/static/js/[[entityVar]].js">
+$(function () {
+    'use strict';
+
+    createCrudPage('#[[entityVar]]Page', {
+        // 欄位顯示方式:欄位名 -> (值, 整列資料) => 文字或 jQuery 元素
+        renders: {},
+        // 自訂按鈕:data-action 的名稱 -> (整列資料, page) => ajax
+        actions: {}
+    });
+});
+</script>
+
+<!-- ===================== 共用檔:全專案只產生一次 ===================== -->
+<script type="text/plain" class="tpl" data-shared data-id="共用 layout.tag" data-path="src/main/webapp/WEB-INF/tags/ui/layout.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="title" required="true"%>
+<%@ attribute name="script" description="此頁專用的 JS,例如 /static/js/product.js"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core"%>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<c:if test="${not empty _csrf}">
+<meta name="_csrf" content="${_csrf.token}">
+<meta name="_csrf_header" content="${_csrf.headerName}">
+</c:if>
+<title><c:out value="${title}"/></title>
+<link rel="stylesheet" href="${ctx}[[bsCssPath]]">
+<link rel="stylesheet" href="${ctx}[[dtCssPath]]">
+</head>
+<body>
+<jsp:doBody/>
+<script src="${ctx}[[jqueryPath]]"><\/script>
+<script src="${ctx}[[bsJsPath]]"><\/script>
+<script src="${ctx}[[dtJsPath]]"><\/script>
+<script src="${ctx}[[dtBsJsPath]]"><\/script>
+<script src="${ctx}/static/js/common/crud-page.js"><\/script>
+<c:if test="${not empty script}"><script src="${ctx}${script}"><\/script></c:if>
+</body>
+</html>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 crudPage.tag" data-path="src/main/webapp/WEB-INF/tags/ui/crudPage.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="id" required="true"%>
+<%@ attribute name="title" required="true"%>
+<%@ attribute name="api" required="true" description="API 根路徑,不含 context path"%>
+<%@ attribute name="keys" required="true" description="主鍵屬性,多個以逗號分隔"%>
+<%@ attribute name="creatable" description="false 時不顯示新增按鈕"%>
+<%@ attribute name="toolbar" fragment="true" description="標題右側的額外按鈕"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core"%>
+<main class="container-fluid py-3" id="${id}" data-api="${pageContext.request.contextPath}${api}" data-keys="${keys}">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h4 mb-0"><c:out value="${title}"/></h1>
+        <div>
+            <jsp:invoke fragment="toolbar"/>
+            <c:if test="${creatable != 'false'}"><button type="button" class="btn btn-primary" data-action="create">新增</button></c:if>
+        </div>
+    </div>
+    <div class="js-alert" role="status"></div>
+    <jsp:doBody/>
+</main>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 searchForm.tag" data-path="src/main/webapp/WEB-INF/tags/ui/searchForm.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<form class="js-search row g-2 align-items-end mb-3" novalidate>
+    <jsp:doBody/>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary">查詢</button>
+        <button type="reset" class="btn btn-outline-secondary">清除</button>
+    </div>
+</form>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 searchField.tag" data-path="src/main/webapp/WEB-INF/tags/ui/searchField.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="name" required="true"%>
+<%@ attribute name="label" required="true"%>
+<%@ attribute name="type" description="同 field.tag;select 的 option 寫在標籤內"%>
+<%@ taglib prefix="ui" tagdir="/WEB-INF/tags/ui"%>
+<ui:field name="${name}" label="${label}" type="${type}" prefix="q_" col="col-sm-6 col-md-3"><jsp:doBody/></ui:field>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 dataTable.tag" data-path="src/main/webapp/WEB-INF/tags/ui/dataTable.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="editable" description="false 時不顯示編輯按鈕"%>
+<%@ attribute name="deletable" description="false 時不顯示刪除按鈕"%>
+<%@ attribute name="rowActions" fragment="true" description="每列的額外按鈕,以 data-action 標示動作"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core"%>
+<table class="table table-hover align-middle w-100 js-table">
+    <thead><tr><jsp:doBody/><th>操作</th></tr></thead>
+</table>
+<%-- 每列的按鈕由 crud-page.js 複製這一段 --%>
+<template class="js-row-actions">
+    <jsp:invoke fragment="rowActions"/>
+    <c:if test="${editable != 'false'}"><button type="button" class="btn btn-sm btn-outline-primary" data-action="edit">編輯</button></c:if>
+    <c:if test="${deletable != 'false'}"><button type="button" class="btn btn-sm btn-outline-danger" data-action="remove">刪除</button></c:if>
+</template>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 col.tag" data-path="src/main/webapp/WEB-INF/tags/ui/col.tag">
+<%@ tag pageEncoding="UTF-8" body-content="empty" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="name" required="true"%>
+<%@ attribute name="label" required="true"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core"%>
+<th data-name="${name}"><c:out value="${label}"/></th>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 formModal.tag" data-path="src/main/webapp/WEB-INF/tags/ui/formModal.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="createTitle"%>
+<%@ attribute name="updateTitle"%>
+<%@ attribute name="size" description="modal-sm / modal-lg / modal-xl,預設 modal-lg"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core"%>
+<div class="modal fade js-modal" tabindex="-1" data-bs-backdrop="static" aria-labelledby="crudModalTitle" aria-hidden="true"
+     data-create-title="<c:out value='${createTitle}' default='新增'/>" data-update-title="<c:out value='${updateTitle}' default='編輯'/>">
+    <div class="modal-dialog modal-dialog-scrollable ${empty size ? 'modal-lg' : size}">
+        <form class="modal-content js-form" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="crudModalTitle"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <div class="js-form-alert" role="alert"></div>
+                <div class="row g-3"><jsp:doBody/></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary">儲存</button>
+            </div>
+        </form>
+    </div>
+</div>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 field.tag" data-path="src/main/webapp/WEB-INF/tags/ui/field.tag">
+<%@ tag pageEncoding="UTF-8" body-content="scriptless" trimDirectiveWhitespaces="true"%>
+<%@ attribute name="name" required="true"%>
+<%@ attribute name="label"%>
+<%@ attribute name="type" description="text(預設) / number / date / textarea / checkbox / select / hidden"%>
+<%@ attribute name="required"%>
+<%@ attribute name="maxlength"%>
+<%@ attribute name="step"%>
+<%@ attribute name="placeholder"%>
+<%@ attribute name="pk" description="generated:新增時不送出;manual:更新時唯讀"%>
+<%@ attribute name="only" description="create 或 update:只在該模式出現"%>
+<%@ attribute name="col" description="Bootstrap 欄寬"%>
+<%@ attribute name="prefix" description="id 前綴,避免同頁重複"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core"%>
+<c:set var="fid" value="${empty prefix ? 'f_' : prefix}${name}"/>
+<c:set var="attrs"><c:if test="${not empty pk}"> data-pk="${pk}"</c:if><c:if test="${required == 'true'}"> required</c:if><c:if test="${not empty maxlength}"> maxlength="${maxlength}"</c:if><c:if test="${not empty step}"> step="${step}"</c:if><c:if test="${not empty placeholder}"> placeholder="<c:out value='${placeholder}'/>"</c:if></c:set>
+<c:choose>
+<c:when test="${type == 'hidden'}"><input type="hidden" name="${name}"${attrs}></c:when>
+<c:otherwise>
+<div class="${not empty col ? col : type == 'textarea' ? 'col-12' : 'col-md-6'}"<c:if test="${not empty only}"> data-only="${only}"</c:if>>
+<c:choose>
+<c:when test="${type == 'checkbox'}">
+    <div class="form-check">
+        <input type="checkbox" class="form-check-input" id="${fid}" name="${name}" value="true"${attrs}>
+        <label class="form-check-label" for="${fid}"><c:out value="${label}"/></label>
+        <%-- Spring 以底線前綴判斷「未勾選」 --%>
+        <input type="hidden" name="_${name}" value="on">
+        <div class="invalid-feedback"></div>
+    </div>
+</c:when>
+<c:otherwise>
+    <label class="form-label" for="${fid}"><c:out value="${label}"/><c:if test="${required == 'true'}"> <span class="text-danger">*</span></c:if></label>
+    <c:choose>
+    <c:when test="${type == 'textarea'}"><textarea class="form-control" id="${fid}" name="${name}" rows="4"${attrs}></textarea></c:when>
+    <c:when test="${type == 'select'}"><select class="form-select" id="${fid}" name="${name}"${attrs}><jsp:doBody/></select></c:when>
+    <c:otherwise><input type="${empty type ? 'text' : type}" class="form-control" id="${fid}" name="${name}"${attrs}></c:otherwise>
+    </c:choose>
+    <div class="invalid-feedback"></div>
+</c:otherwise>
+</c:choose>
+</div>
+</c:otherwise>
+</c:choose>
+</script>
+
+<script type="text/plain" class="tpl" data-shared data-id="共用 crud-page.js" data-path="src/main/webapp/static/js/common/crud-page.js">
+/*
+ * CRUD 頁面共用邏輯(jQuery 3 + Bootstrap 5 + DataTables 1.13 / 2.x)。
+ *
+ * createCrudPage(selector, { renders, actions, table })  標準 CRUD 頁
+ * crud.createRequest / crud.createTable / crud.bindForm  非標準頁面可單獨取用
+ */
+(function ($) {
+    'use strict';
+
+    // ---------- Ajax ----------
+    function createRequest(baseUrl) {
+        return function (method, path, data) {
+            return $.ajax({
+                url: baseUrl + path,
+                method: method,
+                data: data,
+                dataType: 'json',
+                beforeSend: function (xhr) {
+                    const header = $('meta[name="_csrf_header"]').attr('content');
+                    if (header && method !== 'GET') {
+                        xhr.setRequestHeader(header, $('meta[name="_csrf"]').attr('content'));
+                    }
+                }
+            });
+        };
+    }
+
+    function errorText(xhr, status) {
+        if (xhr.responseJSON && xhr.responseJSON.message) {
+            return xhr.responseJSON.message;
+        }
+        if (status === 'parsererror' || xhr.status === 401 || xhr.status === 403) {
+            return '登入可能已逾時或沒有權限,請重新整理頁面';
+        }
+        return xhr.status === 0 ? '無法連線到伺服器' : '系統發生錯誤,請稍後再試';
+    }
+
+    function showAlert($box, type, text) {
+        $box.empty().append($('<div class="alert">').addClass('alert-' + type).text(text));
+    }
+
+    // ---------- 欄位錯誤 ----------
+    function markInvalid($input, text) {
+        $input.addClass('is-invalid').siblings('.invalid-feedback').text(text);
+    }
+
+    function clearErrors($form) {
+        $form.find('.is-invalid').removeClass('is-invalid');
+        $form.find('.invalid-feedback').text('');
+    }
+
+    function showFieldErrors($form, xhr) {
+        $.each((xhr.responseJSON && xhr.responseJSON.fieldErrors) || {}, function (name, text) {
+            markInvalid($form.find('[name]').filter(function () { return this.name === name; }), text);
+        });
+    }
+
+    /** 表單送出:檢查、防重複送出、錯誤標示。send(序列化資料) 需回傳 ajax */
+    function bindForm($form, options) {
+        const $alert = options.alert || $form.find('.js-form-alert');
+        $form.on('submit', function (e) {
+            e.preventDefault();
+            clearErrors($form);
+            $alert.empty();
+            let valid = true;
+            $form.find(':input').each(function () {
+                if (!this.checkValidity()) {
+                    valid = false;
+                    markInvalid($(this), this.validationMessage);
+                }
+            });
+            const $submit = $form.find('[type="submit"]');
+            if (!valid || $submit.prop('disabled')) {
+                return;
+            }
+            $submit.prop('disabled', true);
+            options.send($form.serialize()).done(options.done).fail(function (xhr, status) {
+                showFieldErrors($form, xhr);
+                showAlert($alert, 'danger', errorText(xhr, status));
+            }).always(function () {
+                $submit.prop('disabled', false);
+            });
+        });
+    }
+
+    // ---------- DataTables ----------
+    const LANGUAGE = {
+        processing: '載入中…', lengthMenu: '每頁 _MENU_ 筆', zeroRecords: '沒有資料', emptyTable: '沒有資料',
+        info: '第 _START_ 至 _END_ 筆,共 _TOTAL_ 筆', infoEmpty: '共 0 筆', infoFiltered: '',
+        paginate: { first: '«', previous: '‹', next: '›', last: '»' }
+    };
+
+    function escapeHtml(text) {
+        return $('<div>').text(text).html();
+    }
+
+    function defaultText(value) {
+        if (value === null || value === undefined) {
+            return '';
+        }
+        return value === true ? '是' : value === false ? '否' : value;
+    }
+
+    function isElement(x) {
+        return x instanceof $ || x instanceof Node;
+    }
+
+    // DataTables 預設把內容當 HTML,這裡一律跳脫;需要 HTML 時 render 回傳 jQuery 元素
+    function toColumn(name, render) {
+        const view = render || defaultText;
+        return {
+            data: name,
+            defaultContent: '',
+            render: function (value, type, row) {
+                const out = view(value, row);
+                return isElement(out) ? '' : escapeHtml(out === null || out === undefined ? '' : out);
+            },
+            createdCell: function (td, value, row) {
+                const out = view(value, row);
+                if (isElement(out)) {
+                    $(td).empty().append(out);
+                }
+            }
+        };
+    }
+
+    /**
+     * 欄位取自 <th data-name>。load({page, size}) 需回傳 ajax,
+     * 結果格式為 {rows, total, page}。
+     */
+    function createTable($table, options) {
+        const renders = options.renders || {};
+        const columns = $table.find('thead th').map(function () {
+            const name = this.dataset.name;
+            return name ? toColumn(name, renders[name]) : {
+                data: null, defaultContent: '', className: 'text-nowrap',
+                createdCell: function (td) {
+                    $(td).empty().append($(options.rowActions).contents().clone());
+                }
+            };
+        }).get();
+        let latest = 0;
+
+        const table = $table.DataTable($.extend(true, {
+            serverSide: true, processing: true, searching: false, ordering: false, autoWidth: false,
+            pageLength: 20, lengthMenu: [10, 20, 50, 100], language: LANGUAGE,
+            columns: columns,
+            ajax: function (params, callback) {
+                const page = Math.floor(params.start / params.length) + 1;
+                latest = params.draw;
+                function finish(rows, total) {
+                    callback({ draw: params.draw, recordsTotal: total, recordsFiltered: total, data: rows });
+                }
+                options.load({ page: page, size: params.length }).done(function (res) {
+                    if (params.draw !== latest) {
+                        return;
+                    }
+                    finish(res.rows, res.total);
+                    if (res.page !== page) {    // 例如刪掉最後一頁的最後一筆
+                        table.page(res.page - 1).draw('page');
+                    }
+                }).fail(function (xhr, status) {
+                    if (params.draw === latest) {
+                        finish([], 0);
+                        options.fail(xhr, status);
+                    }
+                });
+            }
+        }, options.table));
+        return table;
+    }
+
+    // ---------- 標準 CRUD 頁 ----------
+    function createCrudPage(selector, options) {
+        const config = $.extend({ renders: {}, actions: {}, table: {} }, options);
+        const $page = $(selector);
+        const $alert = $page.find('.js-alert');
+        const $search = $page.find('.js-search');
+        const $form = $page.find('.js-form');
+        const $modal = $page.find('.js-modal');
+        const modal = $modal.length ? new bootstrap.Modal($modal[0]) : null;
+        const keys = String($page.data('keys')).split(',');
+        const request = createRequest($page.data('api'));
+        let criteria = '';      // 按下查詢當時的條件,換頁時沿用
+        let mode = 'create';
+        let modalShown = false;
+
+        function fail(xhr, status) {
+            showAlert($alert, 'danger', errorText(xhr, status));
+        }
+
+        const table = createTable($page.find('.js-table'), {
+            renders: config.renders,
+            rowActions: $page.find('.js-row-actions').prop('content'),
+            table: config.table,
+            load: function (p) {
+                return request('GET', '/list', (criteria ? criteria + '&' : '') + $.param(p));
+            },
+            fail: function (xhr, status) {
+                showFieldErrors($search, xhr);
+                fail(xhr, status);
+            }
+        });
+
+        /** 提供給自訂 actions 使用 */
+        const page = {
+            $el: $page,
+            table: table,
+            get: function (path, data) { return request('GET', path, data); },
+            post: function (path, data) { return request('POST', path, data); },
+            keyOf: function (row) {
+                const key = {};
+                keys.forEach(function (k) { key[k] = row[k]; });
+                return key;
+            },
+            /** 停在目前頁重新載入 */
+            reload: function () { table.draw('page'); },
+            /** 顯示伺服器回傳的 message 並重新載入,可直接當 done 的 callback */
+            success: function (res) {
+                showAlert($alert, 'success', res.message);
+                page.reload();
+            },
+            openForm: openForm
+        };
+
+        // ---------- 查詢 ----------
+        function search(newCriteria) {
+            $alert.empty();
+            clearErrors($search);
+            criteria = newCriteria;
+            table.draw();       // 回到第一頁
+        }
+
+        $search.on('submit', function (e) {
+            e.preventDefault();
+            search($search.serialize());
+        }).on('reset', function () {
+            search('');
+        });
+
+        // ---------- 新增 / 更新共用同一個 Modal ----------
+        function openForm(newMode, row) {
+            mode = newMode;
+            $form[0].reset();
+            clearErrors($form);
+            $form.find('.js-form-alert').empty();
+            $form.find('.modal-title').text($modal.data(mode === 'create' ? 'createTitle' : 'updateTitle'));
+            $form.find('[data-pk="generated"]').val('').prop('disabled', mode === 'create');
+            $form.find('[data-pk="manual"]').prop('readonly', mode === 'update');
+            $form.find('[data-only]').each(function () {
+                const active = this.dataset.only === mode;
+                $(this).toggleClass('d-none', !active).find(':input').prop('disabled', !active);
+            });
+            $form.find('[name]').each(function () {
+                if (!row || !(this.name in row)) {
+                    return;
+                }
+                if (this.type === 'checkbox') {
+                    this.checked = row[this.name] === true;
+                } else {
+                    $(this).val(row[this.name] === null ? '' : row[this.name]);
+                }
+            });
+            modal.show();
+        }
+
+        // Bootstrap 在開啟動畫期間會忽略 hide(),需等動畫結束
+        function closeForm() {
+            if (modalShown) {
+                modal.hide();
+            } else {
+                $modal.one('shown.bs.modal', function () { modal.hide(); });
+            }
+        }
+
+        $modal.on('shown.bs.modal', function () {
+            modalShown = true;
+        }).on('hidden.bs.modal', function () {
+            modalShown = false;
+        });
+
+        bindForm($form, {
+            send: function (data) { return request('POST', '/' + mode, data); },
+            done: function (res) {
+                closeForm();
+                if (mode === 'create') {
+                    showAlert($alert, 'success', res.message);
+                    table.draw();
+                } else {
+                    page.success(res);
+                }
+            }
+        });
+
+        // ---------- 按鈕:只綁一次,依 data-action 查表 ----------
+        const actions = $.extend({
+            create: function () {
+                openForm('create');
+            },
+            edit: function (row) {
+                return page.get('/detail', page.keyOf(row)).done(function (detail) {
+                    openForm('update', detail);
+                });
+            },
+            remove: function (row) {
+                if (window.confirm('確定刪除?')) {
+                    return page.post('/delete', page.keyOf(row)).done(page.success);
+                }
+            }
+        }, config.actions);
+
+        $page.on('click', '[data-action]', function () {
+            const action = actions[this.dataset.action];
+            if (!action) {
+                return;
+            }
+            const $button = $(this);
+            const $tr = $button.closest('.js-table tbody tr');
+            const result = action($tr.length ? table.row($tr).data() : undefined, page);
+            if (result && result.always) {      // 回傳 ajax 時,自動防連點並顯示錯誤
+                $button.prop('disabled', true);
+                result.fail(fail).always(function () { $button.prop('disabled', false); });
+            }
+        });
+
+        return page;
+    }
+
+    window.createCrudPage = createCrudPage;
+    window.crud = { createRequest: createRequest, createTable: createTable, bindForm: bindForm, showAlert: showAlert };
+})(jQuery);
+</script>
+
+<!-- ===================== 核心(無 DOM 相依,供測試擷取) ===================== -->
+<script id="core">
+var Core = (function () {
+  'use strict';
+  var DEFAULTS = {
+    dialect: 'auto', dateMode: 'date', basePackage: 'com.example.app', prefixes: 't_,tb_,tbl_',
+    createCols: 'created_at,create_time,created_time,created_date,create_date,created_by,create_user',
+    updateCols: 'updated_at,update_time,updated_time,updated_date,update_date,updated_by,update_user',
+    seqName: 'SEQ_{TABLE}', author: '', oracleSeq: true, validation: false,
+    timezone: 'Asia/Taipei', jqueryPath: '/static/lib/jquery-3.7.1.min.js', bsCssPath: '/static/lib/bootstrap.min.css', bsJsPath: '/static/lib/bootstrap.bundle.min.js',
+    dtCssPath: '/static/lib/dataTables.bootstrap5.min.css', dtJsPath: '/static/lib/dataTables.min.js', dtBsJsPath: '/static/lib/dataTables.bootstrap5.min.js', shared: true
+  };
+
+  /* ---------- 模板引擎 ---------- */
+  function render(tpl, ctx) {
+    // 單獨成行的區塊標籤不留空行
+    var src = tpl.replace(/^[ \t]*(\[\[[#^\/]\w+\]\])[ \t]*\r?\n/gm, '$1');
+    var re = /\[\[([#^\/]?)(\w+)\]\]/g, root = { items: [] }, stack = [root], pos = 0, m;
+    while ((m = re.exec(src))) {
+      var top = stack[stack.length - 1];
+      top.items.push(src.slice(pos, m.index));
+      pos = re.lastIndex;
+      if (m[1] === '/') {
+        if (top.name !== m[2]) throw new Error('模板標籤不成對:[[/' + m[2] + ']]');
+        stack.pop();
+      } else {
+        var node = { type: m[1], name: m[2], items: [] };
+        top.items.push(node);
+        if (m[1]) stack.push(node);
+      }
+    }
+    if (stack.length > 1) throw new Error('模板標籤未關閉:[[' + stack[stack.length - 1].type + stack[stack.length - 1].name + ']]');
+    root.items.push(src.slice(pos));
+    return run(root.items, [ctx]);
+  }
+  function lookup(name, scopes) {
+    for (var i = scopes.length - 1; i >= 0; i--) {
+      if (Object.prototype.hasOwnProperty.call(scopes[i], name)) return scopes[i][name];
+    }
+    throw new Error('模板使用了未知變數:' + name);
+  }
+  function run(items, scopes) {
+    return items.map(function (n) {
+      if (typeof n === 'string') return n;
+      var v = lookup(n.name, scopes), falsy = !v || (Array.isArray(v) && !v.length);
+      if (!n.type) return v === null || v === undefined || v === false ? '' : String(v);
+      if (n.type === '^') return falsy ? run(n.items, scopes) : '';
+      if (falsy) return '';
+      if (Array.isArray(v)) return v.map(function (x) { return run(n.items, scopes.concat([x])); }).join('');
+      return run(n.items, typeof v === 'object' ? scopes.concat([v]) : scopes);
+    }).join('');
+  }
+
+  /* ---------- DDL 解析 ---------- */
+  // 從 i 的引號起點跳到結尾之後
+  function skipQuote(s, i) {
+    var close = s[i] === '[' ? ']' : s[i];
+    for (var j = i + 1; j < s.length; j++) {
+      if (s[j] === '\\' && close === "'" && (s[j + 1] === "'" || s[j + 1] === '\\')) { j++; continue; }
+      if (s[j] === close) { if (s[j + 1] === close) { j++; continue; } return j + 1; }
+    }
+    return s.length;
+  }
+  function isQuote(c) { return c === "'" || c === '"' || c === '`' || c === '['; }
+  function stripComments(s) {
+    var out = '', i = 0;
+    while (i < s.length) {
+      if (isQuote(s[i])) { var e = skipQuote(s, i); out += s.slice(i, e); i = e; }
+      else if (s.substr(i, 2) === '--' || s[i] === '#') { while (i < s.length && s[i] !== '\n') i++; }
+      else if (s.substr(i, 2) === '/*') { var c = s.indexOf('*/', i + 2); i = c < 0 ? s.length : c + 2; out += ' '; }
+      else out += s[i++];
+    }
+    return out;
+  }
+  function closeParen(s, open) {
+    for (var i = open, d = 0; i < s.length;) {
+      if (isQuote(s[i])) { i = skipQuote(s, i); continue; }
+      if (s[i] === '(') d++;
+      if (s[i] === ')' && --d === 0) return i;
+      i++;
+    }
+    return -1;
+  }
+  function splitTop(s) {
+    var out = [], d = 0, start = 0, i = 0;
+    while (i < s.length) {
+      if (isQuote(s[i])) { i = skipQuote(s, i); continue; }
+      if (s[i] === '(') d++; else if (s[i] === ')') d--;
+      else if (s[i] === ',' && !d) { out.push(s.slice(start, i)); start = i + 1; }
+      i++;
+    }
+    out.push(s.slice(start));
+    return out.map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  var ID = '(?:`[^`]+`|"[^"]+"|\\[[^\\]]+\\]|[\\w$\\u0080-\\uffff]+)';
+  var QNAME = ID + '(?:\\s*\\.\\s*' + ID + ')*';
+  function unq(x) { return /^[`"\[]/.test(x) ? x.slice(1, -1) : x; }
+  function idParts(q) { return q.match(new RegExp(ID, 'g')); }
+  function lastId(q) { var p = idParts(q); return unq(p[p.length - 1]); }
+  function idList(s) { return splitTop(s).map(function (x) { return lastId(x.match(new RegExp('^' + ID))[0]); }); }
+  function sqlString(x) { return x.slice(1, -1).replace(/''/g, "'").replace(/\\(['\\])/g, '$1'); }
+  var STR = "(N?)('(?:[^'\\\\]|''|\\\\.)*')";
+
+  function parseColumn(def) {
+    var m = def.match(new RegExp('^(' + ID + ')\\s+([\\s\\S]+)$'));
+    if (!m) return null;
+    var rest = m[2].trim(), t = rest.match(/^\[?([A-Za-z][\w]*)\]?/);
+    if (!t) return null;
+    var type = t[1].toUpperCase(), tail = rest.slice(t[0].length);
+    var args = tail.match(/^\s*\(\s*([^()]*)\)/), a = [];
+    if (args) { a = args[1].split(',').map(function (x) { return x.trim(); }); tail = tail.slice(args[0].length); }
+    var cm = tail.match(new RegExp('\\bCOMMENT\\s+' + STR, 'i'));
+    var bare = tail.replace(/'(?:[^'\\]|''|\\.)*'/g, "''");
+    return {
+      raw: m[1], name: unq(m[1]), type: type, args: a, tail: bare,
+      notNull: /\bNOT\s+NULL\b/i.test(bare), pk: /\bPRIMARY\s+KEY\b/i.test(bare),
+      identity: /\bAUTO_INCREMENT\b|\bIDENTITY\b/i.test(bare) || /^(BIG|SMALL)?SERIAL\d?$/.test(type) || /\bnextval\s*\(/i.test(bare),
+      comment: cm ? sqlString(cm[2]) : ''
+    };
+  }
+
+  function parse(ddl) {
+    var s = stripComments(ddl), tables = [], warnings = [], m;
+    var re = new RegExp('\\bCREATE\\s+(?:GLOBAL\\s+TEMPORARY\\s+|TEMPORARY\\s+|UNLOGGED\\s+)?TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(' + QNAME + ')\\s*\\(', 'gi');
+    while ((m = re.exec(s))) {
+      var open = re.lastIndex - 1, end = closeParen(s, open);
+      if (end < 0) { warnings.push('資料表 ' + lastId(m[1]) + ' 的括號不成對,已略過'); break; }
+      var t = { raw: m[1], name: lastId(m[1]), comment: '', columns: [] }, pk = [];
+      splitTop(s.slice(open + 1, end)).forEach(function (def) {
+        var p = def.match(new RegExp('^(?:CONSTRAINT\\s+' + ID + '\\s+)?PRIMARY\\s+KEY\\b[^(]*\\(', 'i'));
+        if (p) { pk = idList(def.slice(p[0].length, closeParen(def, p[0].length - 1))); return; }
+        if (/^(CONSTRAINT|UNIQUE|KEY|INDEX|FOREIGN|CHECK|FULLTEXT|SPATIAL|EXCLUDE|LIKE|SUPPLEMENTAL|PERIOD)\b/i.test(def)) return;
+        var c = parseColumn(def);
+        if (c) t.columns.push(c); else warnings.push(t.name + ':看不懂這段定義,已略過:' + def.slice(0, 60));
+      });
+      var semi = s.indexOf(';', end), opts = s.slice(end + 1, semi < 0 ? s.length : semi);
+      var next = opts.search(/\bCREATE\s/i); if (next >= 0) opts = opts.slice(0, next);
+      var tc = opts.match(new RegExp('\\bCOMMENT\\s*=?\\s*' + STR, 'i'));
+      if (tc && !/\bCOMMENT\s+ON\b/i.test(opts)) t.comment = sqlString(tc[2]);
+      markPk(t, pk);
+      if (t.columns.length) tables.push(t);
+      re.lastIndex = end;
+    }
+    function find(n) { return tables.filter(function (t) { return t.name.toLowerCase() === n.toLowerCase(); })[0]; }
+    function markPk(t, names) {
+      names.forEach(function (n) { t.columns.forEach(function (c) { if (c.name.toLowerCase() === n.toLowerCase()) c.pk = true; }); });
+    }
+    var x, r1 = new RegExp('\\bCOMMENT\\s+ON\\s+(TABLE|COLUMN)\\s+(' + QNAME + ')\\s+IS\\s+' + STR, 'gi');
+    while ((x = r1.exec(s))) {
+      var ids = idParts(x[2]).map(unq), txt = sqlString(x[4]);
+      if (/table/i.test(x[1])) { var tt = find(ids[ids.length - 1]); if (tt) tt.comment = txt; }
+      else if (ids.length > 1) {
+        var ct = find(ids[ids.length - 2]);
+        if (ct) ct.columns.forEach(function (c) { if (c.name.toLowerCase() === ids[ids.length - 1].toLowerCase()) c.comment = txt; });
+      }
+    }
+    var r2 = new RegExp('\\bALTER\\s+TABLE\\s+(?:ONLY\\s+)?(' + QNAME + ')\\s+(?:WITH\\s+(?:NO)?CHECK\\s+)?ADD\\s*\\(?\\s*(?:CONSTRAINT\\s+' + ID + '\\s+)?PRIMARY\\s+KEY\\b[^(;]*\\(([^)]*)\\)', 'gi');
+    while ((x = r2.exec(s))) { var at = find(lastId(x[1])); if (at) markPk(at, idList(x[2])); }
+    return { tables: tables, warnings: warnings, dialect: detect(s) };
+  }
+  function detect(s) {
+    if (/\bAUTO_INCREMENT\b|\bENGINE\s*=|`/i.test(s)) return 'mysql';
+    if (/\bN?VARCHAR2\b|\bNUMBER\b|\bSYSDATE\b/i.test(s)) return 'oracle';
+    if (/\bIDENTITY\s*\(|\bDATETIME2\b|\bCLUSTERED\b|\bGETDATE\b|\[dbo\]/i.test(s)) return 'mssql';
+    if (/\b(BIG|SMALL)?SERIAL\b|\bTIMESTAMPTZ\b|\bJSONB\b|\bBYTEA\b|\bCHARACTER\s+VARYING\b|\bnextval\b|\bGENERATED\b.*\bAS\s+IDENTITY\b/i.test(s)) return 'postgres';
+    return 'mysql';
+  }
+
+  /* ---------- 型別對應 ---------- */
+  function mapType(c, dialect, dateMode) {
+    var t = c.type, n = parseInt(c.args[0], 10), scale = parseInt(c.args[1], 10) || 0, tail = c.tail, time = dateMode === 'time';
+    var T = function (java, jdbc, imp, x) { return Object.assign({ javaType: java, jdbcType: jdbc, imp: imp || null, known: true }, x); };
+    var ts = function () { return T(time ? 'LocalDateTime' : 'Date', 'TIMESTAMP', time ? 'java.time.LocalDateTime' : 'java.util.Date', { datePattern: 'yyyy-MM-dd HH:mm:ss' }); };
+    if (/^(N?VARCHAR2?|N?CHAR|CHARACTER|BPCHAR|UNIQUEIDENTIFIER|ENUM|SET)$/.test(t)) {
+      if (/^MAX$/i.test(c.args[0] || '')) return T('String', 'LONGVARCHAR', null, { longText: true });
+      var len = parseInt(c.args[0] || (tail.match(/^\s*VARYING\s*\(\s*(\d+)/i) || [])[1], 10);
+      if (/^(ENUM|SET)$/.test(t)) len = NaN;
+      return T('String', /^N?CHAR$/.test(t) ? 'CHAR' : 'VARCHAR', null, { length: len || null, longText: len > 500 });
+    }
+    if (/^((TINY|MEDIUM|LONG)?TEXT|NTEXT|LONG)$/.test(t)) return T('String', 'LONGVARCHAR', null, { longText: true });
+    if (/^N?CLOB$/.test(t)) return T('String', 'CLOB', null, { longText: true });
+    if (/^((TINY|MEDIUM|LONG)?BLOB|IMAGE)$/.test(t)) return T('byte[]', 'BLOB');
+    if (/^(VARBINARY|BINARY|BYTEA|RAW)$/.test(t)) return T('byte[]', 'VARBINARY');
+    if (t === 'BIT' && !(n > 1) || /^BOOL(EAN)?$/.test(t)) return T('Boolean', t === 'BIT' ? 'BIT' : 'BOOLEAN');
+    if (t === 'TINYINT' && n === 1) return T('Boolean', 'BIT');
+    if (/^(TINYINT|SMALLINT|MEDIUMINT|INT2|INT4|SERIAL|SMALLSERIAL|YEAR)$/.test(t)) return T('Integer', 'INTEGER');
+    if (/^(INT|INTEGER)$/.test(t)) {
+      if (dialect === 'oracle') return T('BigDecimal', 'DECIMAL', 'java.math.BigDecimal');
+      return /\bUNSIGNED\b/i.test(tail) ? T('Long', 'BIGINT') : T('Integer', 'INTEGER');
+    }
+    if (/^(BIGINT|INT8|BIGSERIAL)$/.test(t)) return T('Long', 'BIGINT');
+    if (t === 'NUMBER' && n && !scale) { if (n <= 9) return T('Integer', 'INTEGER'); if (n <= 18) return T('Long', 'BIGINT'); }
+    if (/^(NUMBER|NUMERIC|DECIMAL|DEC|MONEY|SMALLMONEY)$/.test(t)) return T('BigDecimal', 'DECIMAL', 'java.math.BigDecimal');
+    if (/^(FLOAT|DOUBLE|FLOAT8|BINARY_DOUBLE)$/.test(t)) return T('Double', 'DOUBLE');
+    if (/^(REAL|FLOAT4|BINARY_FLOAT)$/.test(t)) return T('Float', 'REAL');
+    if (t === 'DATE') { // Oracle 的 DATE 含時分秒
+      if (dialect === 'oracle') return ts();
+      return T(time ? 'LocalDate' : 'Date', 'DATE', time ? 'java.time.LocalDate' : 'java.util.Date', { datePattern: 'yyyy-MM-dd' });
+    }
+    if (t === 'TIMESTAMP' && dialect === 'mssql') return T('byte[]', 'BINARY');
+    if (/^(TIMESTAMP|DATETIME2?|SMALLDATETIME|TIMESTAMPTZ)$/.test(t)) return ts();
+    if (t === 'TIME') return T(time ? 'LocalTime' : 'Date', 'TIME', time ? 'java.time.LocalTime' : 'java.util.Date', { datePattern: 'HH:mm:ss' });
+    return Object.assign(T('String', 'VARCHAR'), { known: false });
+  }
+
+  /* ---------- 命名 ---------- */
+  var JAVA = new Set(('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null ' +
+    'and or not eq ne lt gt le ge div mod empty').split(' ')); // 後段為 EL 保留字
+  function camel(n) {
+    var parts = n.split(/[^A-Za-z0-9\u0080-\uffff]+/).filter(Boolean);
+    if (parts.length > 1 || n === n.toUpperCase()) parts = parts.map(function (p) { return p === p.toUpperCase() ? p.toLowerCase() : p; });
+    var r = parts.map(function (p, i) { return i ? p[0].toUpperCase() + p.slice(1) : p[0].toLowerCase() + p.slice(1); }).join('') || 'col';
+    if (/^\d/.test(r)) r = '_' + r;
+    return JAVA.has(r) ? r + '_' : r;
+  }
+  function cap(p) { return p[0].toUpperCase() + p.slice(1); }
+  // eMail 的 getter 必須是 geteMail,才符合 JavaBeans Introspector
+  function accessor(p) { return p.length > 1 && /[A-Z]/.test(p[1]) ? p : cap(p); }
+  var SQLRES = new Set('ORDER GROUP USER KEY INDEX DESC ASC SELECT FROM WHERE TABLE LEVEL COMMENT DATE NUMBER SIZE OPTION VALUES CONDITION RANK ROW ROWS CHECK COLUMN DEFAULT BETWEEN LIKE LIMIT OFFSET READ WRITE STATUS TYPE NAME PASSWORD FUNCTION SYSTEM INTERVAL RANGE RELEASE REPEAT SCHEMA START END TO UNION UNIQUE UPDATE USING VIEW WITH MODE SESSION ACCESS FILE AUDIT RESOURCE'.split(' '));
+  function sqlId(raw, dialect) {
+    var n = unq(raw);
+    if (raw === n) return n;
+    var need = !/^[A-Za-z_][\w$]*$/.test(n) || SQLRES.has(n.toUpperCase()) ||
+      (dialect === 'postgres' && n !== n.toLowerCase()) || (dialect === 'oracle' && n !== n.toUpperCase());
+    return need ? raw : n;
+  }
+  function list(s) { return s.toLowerCase().split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function oneLine(s) { return s.replace(/\s+/g, ' ').trim(); }
+  function javaComment(s) { return oneLine(s).replace(/\*\//g, '* /').replace(/\\u/g, '\\ u'); }
+  function jspText(s) {
+    return oneLine(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/([$#])\{/g, function (_, c) { return c === '$' ? '&#36;{' : '&#35;{'; });
+  }
+
+  // 傳給自訂標籤的屬性值:標籤內會再用 c:out 跳脫,這裡只處理 JSP 語法
+  function jspAttr(s) {
+    return oneLine(s).replace(/\\/g, '\\\\').replace(/"/g, '&quot;').replace(/([$#])\{/g, '\\$1{').replace(/<%/g, '<\\%').replace(/%>/g, '%\\>');
+  }
+
+  /* ---------- 建立模型 ---------- */
+  // 使用者可在欄位表格修改的預設值
+  function columnDefaults(c, table, s, dialect) {
+    var ty = mapType(c, dialect, s.dateMode), low = c.name.toLowerCase();
+    var audit = list(s.createCols).indexOf(low) >= 0 || list(s.updateCols).indexOf(low) >= 0, bin = ty.javaType === 'byte[]';
+    return {
+      prop: camel(c.name), label: c.comment || c.name, javaType: ty.javaType,
+      list: !bin && !ty.longText, create: !audit && !bin && !c.pk && !c.identity, update: !audit && !bin && !c.pk && !c.identity,
+      search: !audit && !c.pk && !ty.longText && !ty.datePattern && /^(String|Integer|Long)$/.test(ty.javaType), locked: c.pk || c.identity || audit || bin, noSearch: bin || !!ty.datePattern
+    };
+  }
+  function entityName(table, s) {
+    var n = table.name, hit = list(s.prefixes).filter(function (p) { return n.toLowerCase().indexOf(p) === 0 && n.length > p.length; })[0];
+    return cap(camel(hit ? n.slice(hit.length) : n)).replace(/_$/, '');
+  }
+  function rows(a) { return a.map(function (x, i) { return Object.assign({}, x, { first: i === 0, last: i === a.length - 1 }); }); }
+
+  function build(table, s, dialect, overrides) {
+    var warnings = [], entity = entityName(table, s), W = function (x) { warnings.push(table.name + ':' + x); };
+    var pkCount = table.columns.filter(function (c) { return c.pk; }).length, noPk = !pkCount;
+    if (noPk) { W('沒有主鍵,暫以第一個欄位 ' + table.columns[0].name + ' 當主鍵,請確認'); pkCount = 1; }
+    var created = list(s.createCols), updated = list(s.updateCols);
+    var cols = table.columns.map(function (c, i) {
+      var isPk = c.pk || (noPk && i === 0), src = Object.assign({}, c, { pk: isPk });
+      var ty = mapType(src, dialect, s.dateMode), o = Object.assign(columnDefaults(src, table, s, dialect), (overrides || {})[c.name]);
+      var low = c.name.toLowerCase(), isC = !isPk && created.indexOf(low) >= 0, isU = !isPk && updated.indexOf(low) >= 0;
+      var seq = isPk && pkCount === 1 && !c.identity && dialect === 'oracle' && s.oracleSeq && /^(Integer|Long|BigDecimal)$/.test(ty.javaType);
+      if (!ty.known) W(c.name + ' 的型別 ' + c.type + ' 不認得,暫用 String');
+      if (ty.javaType === 'byte[]') W(c.name + ' 是二進位欄位,不放進表單與 INSERT / UPDATE');
+      if (isPk && ty.datePattern) W('主鍵 ' + c.name + ' 是日期型別,列表的編輯與刪除連結需自行格式化');
+      var editable = !isPk && !c.identity && !isC && !isU && ty.javaType !== 'byte[]';
+      var inCreate = editable && o.create, inUpdate = editable && o.update, form = inCreate || inUpdate;
+      if (c.notNull && !inCreate && !isPk && !c.identity && !isC && !isU && !/\bDEFAULT\b/i.test(c.tail)) W(c.name + ' 是 NOT NULL 且無預設值,但不在新增表單上,INSERT 會失敗');
+      var bool = ty.javaType === 'Boolean', length = ty.length || null, req = c.notNull && form && !bool;
+      return {
+        name: c.name, sqlName: sqlId(c.raw, dialect), prop: o.prop, accessor: accessor(o.prop), 
+        comment: javaComment(c.comment || c.name), label: jspText(o.label), labelAttr: jspAttr(o.label), javaType: ty.javaType, jdbcType: ty.jdbcType, imp: ty.imp,
+        javaTypeFull: ty.imp || 'java.lang.' + ty.javaType, datePattern: ty.datePattern || null, length: length,
+        isPk: isPk, identity: c.identity, sequenceBased: seq, generated: c.identity || seq, form: form, inCreate: inCreate, inUpdate: inUpdate, only: inCreate && !inUpdate ? 'create' : inUpdate && !inCreate ? 'update' : null, inList: o.list, search: o.search && !o.noSearch,
+        required: req, vNotNull: s.validation && ((req && inCreate && inUpdate) || (isPk && !c.identity && !seq)), vSize: !!(s.validation && length && (form || isPk)),
+        isString: ty.javaType === 'String', isBoolean: bool, isLongText: !!ty.longText, isPlainInput: !bool && !ty.longText,
+        isUtilDate: ty.javaType === 'Date', isBinary: ty.javaType === 'byte[]',
+        jsonString: /^(Long|BigDecimal)$/.test(ty.javaType), // JS 數字會失去精度或小數位
+        inputType: ty.datePattern === 'yyyy-MM-dd' ? 'date' : /^(Integer|Long|BigDecimal|Double|Float)$/.test(ty.javaType) ? 'number' : 'text',
+        isNumber: /^(Integer|Long|BigDecimal|Double|Float)$/.test(ty.javaType),
+        fieldType: bool ? 'checkbox' : ty.longText ? 'textarea' : ty.datePattern === 'yyyy-MM-dd' ? 'date' : /^(Integer|Long|BigDecimal|Double|Float)$/.test(ty.javaType) ? 'number' : 'text',
+        step: /^(BigDecimal|Double|Float)$/.test(ty.javaType) ? 'any' : null, maxLen: length,
+        placeholder: ty.datePattern && ty.datePattern !== 'yyyy-MM-dd' ? ty.datePattern : null, isC: isC, isU: isU, auditNow: (isC || isU) && ty.jdbcType !== 'TIME' && !!ty.datePattern
+      };
+    });
+    var seen = {};
+    cols.forEach(function (c) {
+      if (!/^[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*$/.test(c.prop) || JAVA.has(c.prop)) W('屬性名 ' + c.prop + ' 不是合法的 Java 名稱');
+      if (seen[c.prop]) W('屬性名 ' + c.prop + ' 重複');
+      seen[c.prop] = 1;
+    });
+    var f = function (fn) { return rows(cols.filter(fn)); };
+    var pk = f(function (c) { return c.isPk; });
+    var insert = f(function (c) { return !c.identity && (c.isPk || c.inCreate || c.isC || c.isU); });
+    var update = f(function (c) { return c.inUpdate || c.isU; });
+    var blocked = f(function (c) { return !c.isPk && !c.form; });
+    if (!insert.length) W('沒有可寫入的欄位,INSERT 語法不完整');
+    if (!cols.some(function (c) { return c.inUpdate; })) W('沒有可更新的欄位,不產生編輯功能');
+    var imports = new Set(['java.io.Serializable']);
+    cols.forEach(function (c) {
+      if (c.imp) imports.add(c.imp);
+      if (c.datePattern) imports.add('org.springframework.format.annotation.DateTimeFormat');
+      if (c.datePattern || c.jsonString) imports.add('com.fasterxml.jackson.annotation.JsonFormat');
+      if (c.isBinary) imports.add('com.fasterxml.jackson.annotation.JsonIgnore');
+      if (c.vNotNull) imports.add('javax.validation.constraints.NotNull');
+      if (c.vSize) imports.add('javax.validation.constraints.Size');
+    });
+    var pkImports = new Set(pk.filter(function (c) { return c.imp; }).map(function (c) { return c.imp; }));
+    var j = function (fn) { return pk.map(fn).join(', '); }, names = function (set) { return Array.from(set).sort().map(function (n) { return { name: n }; }); };
+    var ev = entity[0].toLowerCase() + entity.slice(1);
+    if (JAVA.has(ev)) ev += '_';
+    return {
+      warnings: warnings,
+      model: {
+        basePackage: s.basePackage, packagePath: s.basePackage.replace(/\./g, '/'), author: s.author, validation: !!s.validation, timezone: s.timezone,
+                entity: entity, entityVar: ev, tableName: table.name, tableComment: javaComment(table.comment || table.name), tableLabel: jspText(table.comment || table.name), tableLabelAttr: jspAttr(table.comment || table.name),
+        sqlTable: idParts(table.raw).map(function (p) { return sqlId(p, dialect); }).join('.'),
+        columns: rows(cols), pk: pk, nonPk: f(function (c) { return !c.isPk; }), insertColumns: insert, updateColumns: update,
+        listColumns: f(function (c) { return c.inList; }), formColumns: f(function (c) { return c.form; }), searchColumns: f(function (c) { return c.search; }), blockedColumns: blocked,
+        hasUpdate: cols.some(function (c) { return c.inUpdate; }), hasSearch: cols.some(function (c) { return c.search; }), hasBlocked: blocked.length > 0,
+        manualAuditCreate: f(function (c) { return (c.isC || c.isU) && !c.auditNow; }), manualAuditUpdate: f(function (c) { return c.isU && !c.auditNow; }),
+        identityKey: pk.length === 1 && pk[0].identity ? pk[0] : null, sequenceKey: pk[0].sequenceBased ? pk[0] : null,
+        sequence: s.seqName.replace(/\{TABLE\}/g, table.name.toUpperCase()).replace(/\{table\}/g, table.name.toLowerCase()),
+        imports: names(imports), pkImports: names(pkImports), orderBy: j(function (c) { return c.sqlName; }),
+        pkParams: j(function (c) { return c.javaType + ' ' + c.prop; }), pkArgs: j(function (c) { return c.prop; }),
+        pkMapperParams: j(function (c) { return '@Param("' + c.prop + '") ' + c.javaType + ' ' + c.prop; }),
+        pkRequestParams: j(function (c) { return (c.datePattern ? '@DateTimeFormat(pattern = "' + c.datePattern + '") ' : '') + '@RequestParam("' + c.prop + '") ' + c.javaType + ' ' + c.prop; }),
+        mysql: dialect === 'mysql', oracle: dialect === 'oracle', postgres: dialect === 'postgres', mssql: dialect === 'mssql'
+      }
+    };
+  }
+
+  function generate(ddl, s, templates, overrides) {
+    s = Object.assign({}, DEFAULTS, s);
+    var p = parse(ddl), dialect = s.dialect === 'auto' ? p.dialect : s.dialect, warnings = p.warnings.slice(), files = [], used = {};
+    if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(s.basePackage)) warnings.push('Base package 格式不正確');
+    p.tables.forEach(function (t) {
+      var b = build(t, s, dialect, (overrides || {})[t.name]);
+      warnings = warnings.concat(b.warnings);
+      templates.filter(function (tp) { return !tp.shared; }).forEach(function (tp) {
+        try {
+          var path = render(tp.path, b.model).trim(), body = render(tp.body, b.model);
+          // 沒用到的 import 不輸出
+          if (/\.java$/.test(path)) body = body.replace(/^import (?:[\w.]+\.)(\w+);\n/gm, function (line, cls) {
+            return new RegExp('\\b' + cls + '\\b').test(body.replace(/^import .*$/gm, '')) ? line : '';
+          });
+          if (used[path]) { warnings.push('路徑重複,已略過:' + path); return; }
+          used[path] = 1;
+          files.push({ path: path, content: body, table: t.name, id: tp.id });
+        } catch (e) { warnings.push('模板 ' + tp.id + ':' + e.message); }
+      });
+    });
+    if (s.shared && p.tables.length) {
+      templates.filter(function (tp) { return tp.shared; }).forEach(function (tp) {
+        try { files.push({ path: render(tp.path, s).trim(), content: render(tp.body, s), table: '共用', id: tp.id }); }
+        catch (e) { warnings.push('模板 ' + tp.id + ':' + e.message); }
+      });
+    }
+    return { tables: p.tables, dialect: dialect, warnings: Array.from(new Set(warnings)), files: files };
+  }
+
+  /* ---------- ZIP(不壓縮) ---------- */
+  var CRC = [];
+  for (var i = 0; i < 256; i++) { var c = i; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[i] = c >>> 0; }
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var enc = new TextEncoder(), body = [], dir = [], off = 0, dirSize = 0, d = new Date();
+    var time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, date = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    function rec(fields) { // [位元組數, 值]
+      var n = fields.reduce(function (a, f) { return a + f[0]; }, 0), v = new DataView(new ArrayBuffer(n)), p = 0;
+      fields.forEach(function (f) { if (f[0] === 2) v.setUint16(p, f[1], true); else v.setUint32(p, f[1], true); p += f[0]; });
+      return new Uint8Array(v.buffer);
+    }
+    files.forEach(function (f) {
+      var name = enc.encode(f.path), data = enc.encode(f.content), crc = crc32(data);
+      var common = [[2, 20], [2, 0x0800], [2, 0], [2, time], [2, date], [4, crc], [4, data.length], [4, data.length], [2, name.length], [2, 0]];
+      var h = rec([[4, 0x04034b50]].concat(common)), e = rec([[4, 0x02014b50], [2, 20]].concat(common, [[2, 0], [2, 0], [2, 0], [4, 0], [4, off]]));
+      body.push(h, name, data); dir.push(e, name);
+      off += h.length + name.length + data.length; dirSize += e.length + name.length;
+    });
+    return body.concat(dir, [rec([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, dirSize], [4, off], [2, 0]])]);
+  }
+  return { DEFAULTS: DEFAULTS, parse: parse, generate: generate, columnDefaults: columnDefaults, render: render, zip: zip };
+})();
+</script>
+
+<script id="ui">
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); }, KEY = 'mybatis-crud-gen-v2';
+  var builtin = Array.from(document.querySelectorAll('script.tpl')).map(function (e) {
+    return { id: e.dataset.id, shared: 'shared' in e.dataset, path: e.dataset.path, body: e.textContent.replace(/^\n/, '').replace(/<\\\/script>/g, '</' + 'script>') };
+  });
+  var saved = {};
+  // 舊版模板不相容,只沿用設定
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || { settings: (JSON.parse(localStorage.getItem('mybatis-crud-gen')) || {}).settings }; } catch (e) { /* 無法讀取就用預設值 */ }
+  var settings = Object.assign({}, Core.DEFAULTS, saved.settings), custom = saved.templates || {}, overrides = {}, out = { files: [], tables: [], warnings: [] };
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ settings: settings, templates: custom })); } catch (e) { /* 私密模式等情況 */ } }
+  function templates() { return builtin.map(function (t) { return Object.assign({}, t, custom[t.id]); }); }
+  function options(sel, items) {
+    var old = sel.value; sel.textContent = '';
+    items.forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; sel.appendChild(o); });
+    if (items.some(function (x) { return x[0] === old; })) sel.value = old;
+  }
+  function refresh(keepGrid) {
+    out = Core.generate($('ddl').value, settings, templates(), overrides);
+    var w = $('warnings'); w.textContent = '';
+    var msgs = out.warnings.slice();
+    if ($('ddl').value.trim() && !out.tables.length) msgs.push('找不到可解析的 CREATE TABLE');
+    msgs.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; w.appendChild(li); });
+    options($('fileSel'), out.files.map(function (f) { return [f.path, f.table + ' / ' + f.path.split('/').pop()]; }));
+    options($('tableSel'), out.tables.map(function (t) { return [t.name, t.name]; }));
+    $('colSection').hidden = !out.tables.length;
+    $('zip').disabled = $('copy').disabled = !out.files.length;
+    showFile(); if (!keepGrid) showCols();
+  }
+  function current() { return out.files.filter(function (f) { return f.path === $('fileSel').value; })[0]; }
+  function showFile() { var f = current(); $('code').textContent = f ? f.content : '貼上 CREATE TABLE 後,這裡會顯示產出的程式碼。'; }
+  function showCols() {
+    var body = $('cols'); body.textContent = '';
+    var t = out.tables.filter(function (x) { return x.name === $('tableSel').value; })[0]; if (!t) return;
+    t.columns.forEach(function (c) {
+      var d = Object.assign(Core.columnDefaults(c, t, settings, out.dialect), (overrides[t.name] || {})[c.name]), tr = document.createElement('tr');
+      function td(x) { var e = document.createElement('td'); if (typeof x === 'string') e.textContent = x; else e.appendChild(x); tr.appendChild(e); }
+      function input(key, type) {
+        var i = document.createElement('input'); i.type = type; i.setAttribute('aria-label', c.name + ' ' + key);
+        if (type === 'checkbox') { i.checked = d[key]; i.disabled = key === 'create' || key === 'update' ? d.locked : key === 'search' && d.noSearch; } else i.value = d[key];
+        i.addEventListener('input', function () {
+          var o = overrides[t.name] = overrides[t.name] || {}; o = o[c.name] = o[c.name] || {};
+          o[key] = type === 'checkbox' ? i.checked : i.value.trim();
+          if (type !== 'checkbox' && !o[key]) delete o[key];
+          refresh(true);
+        });
+        return i;
+      }
+      td(c.name + (c.pk ? ' (PK)' : '')); td(d.javaType); td(input('prop', 'text')); td(input('label', 'text'));
+      td(input('list', 'checkbox')); td(input('create', 'checkbox')); td(input('update', 'checkbox')); td(input('search', 'checkbox'));
+      body.appendChild(tr);
+    });
+  }
+  function download(parts, name, type) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: type })); a.download = name; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  function showTpl() { var t = templates().filter(function (x) { return x.id === $('tplSel').value; })[0]; $('tplPath').value = t.path; $('tplBody').value = t.body; }
+  function mode(tpl) {
+    $('tplPane').hidden = !tpl; $('outPane').hidden = tpl;
+    $('modeTpl').setAttribute('aria-pressed', tpl); $('modeOut').setAttribute('aria-pressed', !tpl);
+    $('modeTpl').style.borderColor = tpl ? 'var(--accent)' : ''; $('modeOut').style.borderColor = tpl ? '' : 'var(--accent)';
+  }
+
+  document.querySelectorAll('[data-s]').forEach(function (e) {
+    var k = e.dataset.s, box = e.type === 'checkbox';
+    if (box) e.checked = settings[k]; else e.value = settings[k];
+    e.addEventListener('input', function () { settings[k] = box ? e.checked : e.value.trim(); save(); refresh(); });
+  });
+  $('ddl').addEventListener('input', function () { refresh(); });
+  $('sample').onclick = function () {
+    $('ddl').value = "CREATE TABLE t_product (\n  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '編號',\n  product_name VARCHAR(100) NOT NULL COMMENT '商品名稱',\n  price DECIMAL(10,2) NOT NULL COMMENT '價格',\n  is_active TINYINT(1) DEFAULT 1 COMMENT '是否上架',\n  sale_date DATE COMMENT '開賣日',\n  description TEXT COMMENT '說明',\n  created_at DATETIME NOT NULL COMMENT '建立時間',\n  updated_at DATETIME NOT NULL COMMENT '更新時間',\n  PRIMARY KEY (id)\n) COMMENT='商品';";
+    refresh();
+  };
+  $('clear').onclick = function () { $('ddl').value = ''; overrides = {}; refresh(); };
+  $('tableSel').onchange = showCols; $('fileSel').onchange = showFile;
+  $('modeOut').onclick = function () { mode(false); }; $('modeTpl').onclick = function () { mode(true); };
+  $('copy').onclick = function () {
+    var b = $('copy'), done = function (t) { b.textContent = t; setTimeout(function () { b.textContent = '複製'; }, 1200); };
+    var fallback = function () { // file:// 或舊瀏覽器
+      var r = document.createRange(); r.selectNodeContents($('code')); var s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      done(document.execCommand('copy') ? '已複製' : '請按 Ctrl+C');
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(current().content).then(function () { done('已複製'); }, fallback); else fallback();
+  };
+  $('zip').onclick = function () { download(Core.zip(out.files), 'crud.zip', 'application/zip'); };
+  options($('tplSel'), builtin.map(function (t) { return [t.id, t.id]; }));
+  $('tplSel').onchange = showTpl;
+  function edit() { custom[$('tplSel').value] = { path: $('tplPath').value, body: $('tplBody').value }; save(); refresh(true); }
+  $('tplPath').oninput = edit; $('tplBody').oninput = edit;
+  $('tplReset').onclick = function () { delete custom[$('tplSel').value]; save(); showTpl(); refresh(true); };
+  $('tplExport').onclick = function () { download([JSON.stringify({ version: 2, settings: settings, templates: custom }, null, 2)], 'crud-generator-config.json', 'application/json'); };
+  $('tplImport').onclick = function () { $('tplFile').click(); };
+  $('tplFile').onchange = function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    f.text().then(function (x) {
+      var d = JSON.parse(x), next = {};
+      if (d.version !== 2) d.templates = {}; // 舊版模板不相容
+      builtin.forEach(function (t) { var c = d.templates && d.templates[t.id]; if (c && typeof c.path === 'string' && typeof c.body === 'string') next[t.id] = { path: c.path, body: c.body }; });
+      Object.keys(Core.DEFAULTS).forEach(function (k) { if (d.settings && typeof d.settings[k] === typeof Core.DEFAULTS[k]) settings[k] = d.settings[k]; });
+      custom = next; save();
+      document.querySelectorAll('[data-s]').forEach(function (e) { if (e.type === 'checkbox') e.checked = settings[e.dataset.s]; else e.value = settings[e.dataset.s]; });
+      showTpl(); refresh();
+    }).catch(function () { var li = document.createElement('li'); li.textContent = '設定檔格式不正確,未匯入'; $('warnings').appendChild(li); });
+  };
+  mode(false); showTpl(); refresh();
+})();
+</script>
+</body>
+</html>

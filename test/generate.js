@@ -1,7 +1,7 @@
 // 用法: node test/generate.js <輸出資料夾> <ddl檔> [設定 JSON] [欄位覆寫 JSON]
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8').replace(/\r\n/g, '\n');
-const Core = vm.runInThisContext(html.match(/<script id="core">([\s\S]*?)<\/script>/)[1] + ';Core');
+const Core = vm.runInThisContext('(function () {\n' + html.match(/<script id="core">([\s\S]*?)<\/script>/)[1] + '\nreturn Core;\n})()');
 const templates = [...html.matchAll(/<script type="text\/plain" class="tpl"( data-shared)? data-id="([^"]+)" data-path="([^"]+)">\n([\s\S]*?)<\/script>/g)]
   .map(m => ({ shared: !!m[1], id: m[2], path: m[3], body: m[4].replace(/<\\\/script>/g, '</script>') }));
 module.exports = { Core, templates };

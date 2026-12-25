@@ -22,7 +22,7 @@
 | GET | `/{entity}/api/detail` | 單筆 |
 | POST | `/{entity}/api/create`、`update`、`delete` | 表單格式送出,回傳 `{message}` |
 
-錯誤以 HTTP 狀態碼區分:400 附 `fieldErrors`、404 不存在、409 重複。
+錯誤以 HTTP 狀態碼區分:400 附 `fieldErrors`、404 不存在、409 重複或關聯資料無法刪除。
 `Long` 與 `BigDecimal` 以字串輸出,避免 JavaScript 失去精度。頁面有 `_csrf` 時會自動帶 CSRF header。
 
 ## 共用檔
@@ -72,14 +72,15 @@ createCrudPage('#productPage', {
 `slf` logger、`cget`/`cpost`/`cjson` Controller 方法、`txm` 交易方法、`t4` JUnit 4、`sgroup`/`smap` Stream。
 
 ## 模板變數
-- 全域:`basePackage` `packagePath` `author` `entity` `entityVar` `tableName` `tableComment` `tableLabel` `sqlTable` `orderBy` `sequence`
+- 全域:`basePackage` `packagePath` `author` `entity` `entityVar` `tableName` `tableComment` `tableLabel` `tableLabelAttr` `sqlTable` `orderBy` `sequence` `identityKey` `sequenceKey`
 - 主鍵字串:`pkParams` `pkArgs` `pkMapperParams` `pkRequestParams`
-- 欄位迴圈:`columns` `pk` `nonPk` `insertColumns` `updateColumns` `listColumns` `formColumns` `searchColumns`
+- 欄位與清單迴圈:`columns` `pk` `nonPk` `insertColumns` `updateColumns` `listColumns` `formColumns` `searchColumns` `blockedColumns` `manualAuditCreate` `manualAuditUpdate` `imports` `pkImports`
 - 前端:`jqueryPath` `bsCssPath` `bsJsPath` `dtCssPath` `dtJsPath` `dtBsJsPath` `timezone`
-- 條件:`hasUpdate` `hasSearch` `validation` `mysql` `oracle` `postgres` `mssql`
-- 迴圈內:`name` `sqlName` `prop` `accessor` `comment` `label` `javaType` `jdbcType` `length` `datePattern` `required` `isString` `isBoolean` `isLongText` `isUtilDate` `isNumber` `only` `fieldType` `labelAttr`(傳給 tag 的顯示名稱) `inputType` `step` `maxLen` `placeholder` `first` `last`
+- 條件:`hasUpdate` `hasSearch` `hasBlocked` `validation` `mysql` `oracle` `postgres` `mssql`
+- 迴圈內:`name` `sqlName` `keyColumn` `prop` `accessor` `comment` `label` `labelAttr`(傳給 tag 的顯示名稱) `javaType` `javaTypeFull` `jdbcType` `length` `datePattern` `isPk` `identity` `sequenceBased` `generated` `required` `vNotNull` `vSize` `isString` `isBoolean` `isLongText` `isPlainInput` `isUtilDate` `isBinary` `jsonString` `isNumber` `only` `fieldType` `inputType` `step` `maxLen` `placeholder` `isC` `isU` `auditNow` `first` `last`
 
 內建模板若含 `</script>`,在 `index.html` 原始碼中要寫成 `<\/script>`;在頁面上編輯則照常寫。
 
 ## 測試
-`node test/generate.js <輸出資料夾> <ddl檔> [設定JSON] [欄位覆寫JSON]`
+- 自動化測試:`node test/run.js`
+- 產出檔案:`node test/generate.js <輸出資料夾> <ddl檔> [設定JSON] [欄位覆寫JSON]`

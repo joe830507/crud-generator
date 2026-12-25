@@ -129,7 +129,7 @@ public class [[entity]] implements Serializable {
     @NotNull
 [[/vNotNull]]
 [[#vSize]]
-    @Size([[#required]]min = 1, [[/required]]max = [[length]])
+    @Size([[#vNotNull]]min = 1, [[/vNotNull]]max = [[length]])
 [[/vSize]]
 [[#datePattern]]
     @DateTimeFormat(pattern = "[[datePattern]]")
@@ -212,8 +212,8 @@ public interface [[entity]]Mapper {
 [[#searchColumns]]
 [[#isString]]
             <if test="q.[[prop]] != null and q.[[prop]] != ''">
-                <bind name="[[prop]]Like" value="'%' + q.[[prop]] + '%'"/>
-                AND [[sqlName]] LIKE #{[[prop]]Like}
+                <bind name="[[prop]]Like" value="'%' + q.[[prop]].replace('!', '!!').replace('%', '!%').replace('_', '!_')[[#mssql]].replace('[', '![')[[/mssql]] + '%'"/>
+                AND [[sqlName]] LIKE #{[[prop]]Like} ESCAPE '!'
             </if>
 [[/isString]]
 [[^isString]]
@@ -261,7 +261,7 @@ public interface [[entity]]Mapper {
         <include refid="Where"/>
     </select>
 
-    <insert id="insert"[[#identityKey]] useGeneratedKeys="true" keyProperty="[[prop]]" keyColumn="[[name]]"[[/identityKey]]>
+    <insert id="insert"[[#identityKey]] useGeneratedKeys="true" keyProperty="[[prop]]" keyColumn="[[keyColumn]]"[[/identityKey]]>
 [[#sequenceKey]]
         <selectKey keyProperty="[[prop]]" resultType="[[javaTypeFull]]" order="BEFORE">
             SELECT [[sequence]].NEXTVAL FROM DUAL
@@ -353,19 +353,19 @@ public class [[entity]]ServiceImpl implements [[entity]]Service {
     @Override
     @Transactional(readOnly = true)
     public [[entity]] findById([[pkParams]]) {
-        return mapper.selectByPrimaryKey([[pkArgs]]);
+        return this.mapper.selectByPrimaryKey([[pkArgs]]);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<[[entity]]> findPage([[entity]] query, int page, int size) {
-        return mapper.selectPage(query, (page - 1) * size, size);
+        return this.mapper.selectPage(query, (page - 1) * size, size);
     }
 
     @Override
     @Transactional(readOnly = true)
     public int count([[entity]] query) {
-        return mapper.count(query);
+        return this.mapper.count(query);
     }
 
     @Override
@@ -373,7 +373,7 @@ public class [[entity]]ServiceImpl implements [[entity]]Service {
 [[#manualAuditCreate]]
         // TODO [[entityVar]].set[[accessor]](目前使用者);
 [[/manualAuditCreate]]
-        mapper.insert([[entityVar]]);
+        this.mapper.insert([[entityVar]]);
     }
 
 [[#hasUpdate]]
@@ -382,13 +382,13 @@ public class [[entity]]ServiceImpl implements [[entity]]Service {
 [[#manualAuditUpdate]]
         // TODO [[entityVar]].set[[accessor]](目前使用者);
 [[/manualAuditUpdate]]
-        return mapper.update([[entityVar]]);
+        return this.mapper.update([[entityVar]]);
     }
 
 [[/hasUpdate]]
     @Override
     public int delete([[pkParams]]) {
-        return mapper.deleteByPrimaryKey([[pkArgs]]);
+        return this.mapper.deleteByPrimaryKey([[pkArgs]]);
     }
 }
 </script>
@@ -404,6 +404,7 @@ import java.util.Map;
 import javax.validation.Valid;
 
 [[/validation]]
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -444,6 +445,17 @@ public class [[entity]]Controller {
     }
 [[/hasBlocked]]
 
+    /** 查詢條件只綁定開放查詢的欄位,避免與 page / size 等參數衝突 */
+    @InitBinder("query")
+    public void initQueryBinder(WebDataBinder binder) {
+[[#hasSearch]]
+        binder.setAllowedFields([[#searchColumns]]"[[prop]]"[[^last]], [[/last]][[/searchColumns]]);
+[[/hasSearch]]
+[[^hasSearch]]
+        binder.setDisallowedFields("*");
+[[/hasSearch]]
+    }
+
     /** 頁面外框,資料由 [[entityVar]].js 與 crud-page.js 以 Ajax 取得 */
     @RequestMapping(method = RequestMethod.GET)
     public String page() {
@@ -458,11 +470,11 @@ public class [[entity]]Controller {
             return invalid(result);
         }
         int limit = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
-        int total = service.count(query);
+        int total = this.service.count(query);
         int totalPages = Math.max(1, (total + limit - 1) / limit);
         int current = Math.min(Math.max(1, page), totalPages);
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("rows", service.findPage(query, current, limit));
+        body.put("rows", this.service.findPage(query, current, limit));
         body.put("total", total);
         body.put("page", current);
         body.put("totalPages", totalPages);
@@ -470,13 +482,13 @@ public class [[entity]]Controller {
     }
 
     @RequestMapping(value = "/api/create", method = RequestMethod.POST)
-    public ResponseEntity<Map<String, Object>> create([[#validation]]@Valid [[/validation]]@ModelAttribute("[[entityVar]]") [[entity]] [[entityVar]],
+    public ResponseEntity<Map<String, Object>> create([[#validation]]@Valid [[/validation]]@ModelAttribute("[[entityVar]]") [[entity]] form,
             BindingResult result) {
         if (result.hasErrors()) {
             return invalid(result);
         }
         try {
-            service.create([[entityVar]]);
+            this.service.create(form);
         } catch (DuplicateKeyException e) {
             return message(HttpStatus.CONFLICT, "資料重複");
         }
@@ -486,18 +498,18 @@ public class [[entity]]Controller {
 [[#hasUpdate]]
     @RequestMapping(value = "/api/detail", method = RequestMethod.GET)
     public ResponseEntity<?> detail([[pkRequestParams]]) {
-        [[entity]] [[entityVar]] = service.findById([[pkArgs]]);
-        return [[entityVar]] == null ? message(HttpStatus.NOT_FOUND, "資料不存在") : ResponseEntity.ok([[entityVar]]);
+        [[entity]] found = this.service.findById([[pkArgs]]);
+        return found == null ? message(HttpStatus.NOT_FOUND, "資料不存在") : ResponseEntity.ok(found);
     }
 
     @RequestMapping(value = "/api/update", method = RequestMethod.POST)
-    public ResponseEntity<Map<String, Object>> update([[#validation]]@Valid [[/validation]]@ModelAttribute("[[entityVar]]") [[entity]] [[entityVar]],
+    public ResponseEntity<Map<String, Object>> update([[#validation]]@Valid [[/validation]]@ModelAttribute("[[entityVar]]") [[entity]] form,
             BindingResult result) {
         if (result.hasErrors()) {
             return invalid(result);
         }
         try {
-            return service.update([[entityVar]]) > 0 ? message(HttpStatus.OK, "更新成功")
+            return this.service.update(form) > 0 ? message(HttpStatus.OK, "更新成功")
                     : message(HttpStatus.NOT_FOUND, "資料不存在");
         } catch (DuplicateKeyException e) {
             return message(HttpStatus.CONFLICT, "資料重複");
@@ -507,8 +519,12 @@ public class [[entity]]Controller {
 [[/hasUpdate]]
     @RequestMapping(value = "/api/delete", method = RequestMethod.POST)
     public ResponseEntity<Map<String, Object>> delete([[pkRequestParams]]) {
-        return service.delete([[pkArgs]]) > 0 ? message(HttpStatus.OK, "刪除成功")
-                : message(HttpStatus.NOT_FOUND, "資料不存在");
+        try {
+            return this.service.delete([[pkArgs]]) > 0 ? message(HttpStatus.OK, "刪除成功")
+                    : message(HttpStatus.NOT_FOUND, "資料不存在");
+        } catch (DataIntegrityViolationException e) {
+            return message(HttpStatus.CONFLICT, "資料已被關聯使用,無法刪除");
+        }
     }
 
     private static ResponseEntity<Map<String, Object>> message(HttpStatus status, String text) {
@@ -843,10 +859,6 @@ $(function () {
         paginate: { first: '«', previous: '‹', next: '›', last: '»' }
     };
 
-    function escapeHtml(text) {
-        return $('<div>').text(text).html();
-    }
-
     function defaultText(value) {
         if (value === null || value === undefined) {
             return '';
@@ -858,20 +870,21 @@ $(function () {
         return x instanceof $ || x instanceof Node;
     }
 
-    // DataTables 預設把內容當 HTML,這裡一律跳脫;需要 HTML 時 render 回傳 jQuery 元素
+    // DataTables 預設把內容當 HTML,這裡一律改由 createdCell 以 text 寫入;需要 HTML 時 render 回傳 jQuery 元素
     function toColumn(name, render) {
         const view = render || defaultText;
         return {
             data: name,
             defaultContent: '',
-            render: function (value, type, row) {
-                const out = view(value, row);
-                return isElement(out) ? '' : escapeHtml(out === null || out === undefined ? '' : out);
+            render: function (value, type) {
+                return type === 'display' ? '' : defaultText(value);
             },
             createdCell: function (td, value, row) {
                 const out = view(value, row);
                 if (isElement(out)) {
                     $(td).empty().append(out);
+                } else {
+                    $(td).text(out === null || out === undefined ? '' : out);
                 }
             }
         };
@@ -936,7 +949,8 @@ $(function () {
         const request = createRequest($page.data('api'));
         let criteria = '';      // 按下查詢當時的條件,換頁時沿用
         let mode = 'create';
-        let modalShown = false;
+        let submittedMode = 'create';
+        let modalState = 'hidden';
 
         function fail(xhr, status) {
             showAlert($alert, 'danger', errorText(xhr, status));
@@ -1017,26 +1031,33 @@ $(function () {
             modal.show();
         }
 
-        // Bootstrap 在開啟動畫期間會忽略 hide(),需等動畫結束
+        // Bootstrap 在開啟動畫期間會忽略 hide(),只在開啟中時等待動畫結束
         function closeForm() {
-            if (modalShown) {
+            if (modalState === 'shown') {
                 modal.hide();
-            } else {
-                $modal.one('shown.bs.modal', function () { modal.hide(); });
+            } else if (modalState === 'showing') {
+                $modal.one('shown.bs.modal.closeForm', function () { modal.hide(); });
             }
         }
 
-        $modal.on('shown.bs.modal', function () {
-            modalShown = true;
+        $modal.on('show.bs.modal', function () {
+            modalState = 'showing';
+            $modal.off('shown.bs.modal.closeForm');
+        }).on('shown.bs.modal', function () {
+            modalState = 'shown';
         }).on('hidden.bs.modal', function () {
-            modalShown = false;
+            modalState = 'hidden';
+            $modal.off('shown.bs.modal.closeForm');
         });
 
         bindForm($form, {
-            send: function (data) { return request('POST', '/' + mode, data); },
+            send: function (data) {
+                submittedMode = mode;
+                return request('POST', '/' + submittedMode, data);
+            },
             done: function (res) {
                 closeForm();
-                if (mode === 'create') {
+                if (submittedMode === 'create') {
                     showAlert($alert, 'success', res.message);
                     table.draw();
                 } else {
@@ -1138,39 +1159,45 @@ var Core = (function () {
   }
 
   /* ---------- DDL 解析 ---------- */
+  function useBackslash(ddl, dialect) {
+    if (dialect && dialect !== 'auto') return dialect === 'mysql';
+    if (/\bAUTO_INCREMENT\b|\bENGINE\s*=/i.test(ddl)) return true;
+    if (/\bN?VARCHAR2\b|\bSYSDATE\b|\bIDENTITY\s*\(|\bDATETIME2\b|\[dbo\]|\b(BIG|SMALL)?SERIAL\b|\bTIMESTAMPTZ\b|\bCOMMENT\s+ON\b/i.test(ddl)) return false;
+    return true;
+  }
   // 從 i 的引號起點跳到結尾之後
-  function skipQuote(s, i) {
+  function skipQuote(s, i, bs) {
     var close = s[i] === '[' ? ']' : s[i];
     for (var j = i + 1; j < s.length; j++) {
-      if (s[j] === '\\' && close === "'" && (s[j + 1] === "'" || s[j + 1] === '\\')) { j++; continue; }
+      if (bs && s[j] === '\\' && close === "'" && (s[j + 1] === "'" || s[j + 1] === '\\')) { j++; continue; }
       if (s[j] === close) { if (s[j + 1] === close) { j++; continue; } return j + 1; }
     }
     return s.length;
   }
   function isQuote(c) { return c === "'" || c === '"' || c === '`' || c === '['; }
-  function stripComments(s) {
+  function stripComments(s, bs) {
     var out = '', i = 0;
     while (i < s.length) {
-      if (isQuote(s[i])) { var e = skipQuote(s, i); out += s.slice(i, e); i = e; }
+      if (isQuote(s[i])) { var e = skipQuote(s, i, bs); out += s.slice(i, e); i = e; }
       else if (s.substr(i, 2) === '--' || s[i] === '#') { while (i < s.length && s[i] !== '\n') i++; }
       else if (s.substr(i, 2) === '/*') { var c = s.indexOf('*/', i + 2); i = c < 0 ? s.length : c + 2; out += ' '; }
       else out += s[i++];
     }
     return out;
   }
-  function closeParen(s, open) {
+  function closeParen(s, open, bs) {
     for (var i = open, d = 0; i < s.length;) {
-      if (isQuote(s[i])) { i = skipQuote(s, i); continue; }
+      if (isQuote(s[i])) { i = skipQuote(s, i, bs); continue; }
       if (s[i] === '(') d++;
       if (s[i] === ')' && --d === 0) return i;
       i++;
     }
     return -1;
   }
-  function splitTop(s) {
+  function splitTop(s, bs) {
     var out = [], d = 0, start = 0, i = 0;
     while (i < s.length) {
-      if (isQuote(s[i])) { i = skipQuote(s, i); continue; }
+      if (isQuote(s[i])) { i = skipQuote(s, i, bs); continue; }
       if (s[i] === '(') d++; else if (s[i] === ')') d--;
       else if (s[i] === ',' && !d) { out.push(s.slice(start, i)); start = i + 1; }
       i++;
@@ -1183,11 +1210,16 @@ var Core = (function () {
   function unq(x) { return /^[`"\[]/.test(x) ? x.slice(1, -1) : x; }
   function idParts(q) { return q.match(new RegExp(ID, 'g')); }
   function lastId(q) { var p = idParts(q); return unq(p[p.length - 1]); }
-  function idList(s) { return splitTop(s).map(function (x) { return lastId(x.match(new RegExp('^' + ID))[0]); }); }
-  function sqlString(x) { return x.slice(1, -1).replace(/''/g, "'").replace(/\\(['\\])/g, '$1'); }
-  var STR = "(N?)('(?:[^'\\\\]|''|\\\\.)*')";
+  function idList(s, bs) { return splitTop(s, bs).map(function (x) { return lastId(x.match(new RegExp('^' + ID))[0]); }); }
+  function sqlString(x, bs) {
+    var r = x.slice(1, -1).replace(/''/g, "'");
+    return bs ? r.replace(/\\(['\\])/g, '$1') : r;
+  }
+  var STR_BS = "(N?)('(?:[^'\\\\]|''|\\\\.)*')", STR_STD = "(N?)('(?:[^']|'')*')";
+  function strPat(bs) { return bs ? STR_BS : STR_STD; }
+  function stripStrings(s, bs) { return s.replace(new RegExp(bs ? "'(?:[^'\\\\]|''|\\\\.)*'" : "'(?:[^']|'')*'", 'g'), "''"); }
 
-  function parseColumn(def) {
+  function parseColumn(def, bs) {
     var m = def.match(new RegExp('^(' + ID + ')\\s+([\\s\\S]+)$'));
     if (!m) return null;
     var rest = m[2].trim(), t = rest.match(/^\[?([A-Za-z][\w]*)\]?/);
@@ -1195,60 +1227,81 @@ var Core = (function () {
     var type = t[1].toUpperCase(), tail = rest.slice(t[0].length);
     var args = tail.match(/^\s*\(\s*([^()]*)\)/), a = [];
     if (args) { a = args[1].split(',').map(function (x) { return x.trim(); }); tail = tail.slice(args[0].length); }
-    var cm = tail.match(new RegExp('\\bCOMMENT\\s+' + STR, 'i'));
-    var bare = tail.replace(/'(?:[^'\\]|''|\\.)*'/g, "''");
+    var cm = tail.match(new RegExp('\\bCOMMENT\\s+' + strPat(bs), 'i'));
+    var bare = stripStrings(tail, bs);
     return {
       raw: m[1], name: unq(m[1]), type: type, args: a, tail: bare,
       notNull: /\bNOT\s+NULL\b/i.test(bare), pk: /\bPRIMARY\s+KEY\b/i.test(bare),
       identity: /\bAUTO_INCREMENT\b|\bIDENTITY\b/i.test(bare) || /^(BIG|SMALL)?SERIAL\d?$/.test(type) || /\bnextval\s*\(/i.test(bare),
-      comment: cm ? sqlString(cm[2]) : ''
+      comment: cm ? sqlString(cm[2], bs) : ''
     };
   }
 
-  function parse(ddl) {
-    var s = stripComments(ddl), tables = [], warnings = [], m;
+  function isTableClause(def, bs) {
+    if (new RegExp('^(?:CONSTRAINT\\s+' + ID + '\\s+(?:PRIMARY|UNIQUE|FOREIGN|CHECK|EXCLUDE|DEFAULT)\\b|FOREIGN\\s+KEY\\b|CHECK\\s*\\(|EXCLUDE\\s+(?:USING\\b|\\()|SUPPLEMENTAL\\s+LOG\\b|PERIOD\\s+FOR\\b)', 'i').test(def)) return true;
+    if (/^(?:UNIQUE|KEY|INDEX|FULLTEXT|SPATIAL)\s*(?:\(|(?:KEY|INDEX|CLUSTERED|NONCLUSTERED|USING)\b)/i.test(def)) return true;
+    if (/^(?:(?:UNIQUE|KEY|INDEX|FULLTEXT|SPATIAL)\b[\s\S]*\(|LIKE\b)/i.test(def)) {
+      var c = parseColumn(def, bs);
+      if (!c) return true;
+      var typeArgsOk = !c.args.length || c.args.every(function (a) { return /^(?:\d+(?:\s+(?:CHAR|BYTE))?|\*|MAX|'.*')$/i.test(a); });
+      if (!mapType(c, 'mysql', 'date').known || !typeArgsOk || /^\s*(?:\.|USING\b|\(|INCLUDING\b|EXCLUDING\b)/i.test(c.tail)) return true;
+    }
+    return false;
+  }
+
+  function parse(ddl, dialectHint) {
+    var bs = useBackslash(ddl, dialectHint), str = strPat(bs);
+    var s = stripComments(ddl, bs), tables = [], warnings = [], m;
     var re = new RegExp('\\bCREATE\\s+(?:GLOBAL\\s+TEMPORARY\\s+|TEMPORARY\\s+|UNLOGGED\\s+)?TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(' + QNAME + ')\\s*\\(', 'gi');
     while ((m = re.exec(s))) {
-      var open = re.lastIndex - 1, end = closeParen(s, open);
+      var open = re.lastIndex - 1, end = closeParen(s, open, bs);
       if (end < 0) { warnings.push('資料表 ' + lastId(m[1]) + ' 的括號不成對,已略過'); break; }
-      var t = { raw: m[1], name: lastId(m[1]), comment: '', columns: [] }, pk = [];
-      splitTop(s.slice(open + 1, end)).forEach(function (def) {
+      var parts = idParts(m[1]).map(unq);
+      var t = { raw: m[1], name: parts[parts.length - 1], fullName: parts.join('.'), comment: '', columns: [] }, pk = [];
+      splitTop(s.slice(open + 1, end), bs).forEach(function (def) {
         var p = def.match(new RegExp('^(?:CONSTRAINT\\s+' + ID + '\\s+)?PRIMARY\\s+KEY\\b[^(]*\\(', 'i'));
-        if (p) { pk = idList(def.slice(p[0].length, closeParen(def, p[0].length - 1))); return; }
-        if (/^(CONSTRAINT|UNIQUE|KEY|INDEX|FOREIGN|CHECK|FULLTEXT|SPATIAL|EXCLUDE|LIKE|SUPPLEMENTAL|PERIOD)\b/i.test(def)) return;
-        var c = parseColumn(def);
+        if (p) { pk = idList(def.slice(p[0].length, closeParen(def, p[0].length - 1, bs)), bs); return; }
+        if (isTableClause(def, bs)) return;
+        var c = parseColumn(def, bs);
         if (c) t.columns.push(c); else warnings.push(t.name + ':看不懂這段定義,已略過:' + def.slice(0, 60));
       });
       var semi = s.indexOf(';', end), opts = s.slice(end + 1, semi < 0 ? s.length : semi);
       var next = opts.search(/\bCREATE\s/i); if (next >= 0) opts = opts.slice(0, next);
-      var tc = opts.match(new RegExp('\\bCOMMENT\\s*=?\\s*' + STR, 'i'));
-      if (tc && !/\bCOMMENT\s+ON\b/i.test(opts)) t.comment = sqlString(tc[2]);
+      var tc = opts.match(new RegExp('\\bCOMMENT\\s*=?\\s*' + str, 'i'));
+      if (tc && !/\bCOMMENT\s+ON\b/i.test(opts)) t.comment = sqlString(tc[2], bs);
       markPk(t, pk);
       if (t.columns.length) tables.push(t);
       re.lastIndex = end;
     }
-    function find(n) { return tables.filter(function (t) { return t.name.toLowerCase() === n.toLowerCase(); })[0]; }
+    function find(ids) {
+      var full = ids.join('.').toLowerCase(), last = ids[ids.length - 1].toLowerCase();
+      return tables.filter(function (t) { return t.fullName.toLowerCase() === full; })[0] ||
+        tables.filter(function (t) { return t.name.toLowerCase() === last; })[0];
+    }
     function markPk(t, names) {
       names.forEach(function (n) { t.columns.forEach(function (c) { if (c.name.toLowerCase() === n.toLowerCase()) c.pk = true; }); });
     }
-    var x, r1 = new RegExp('\\bCOMMENT\\s+ON\\s+(TABLE|COLUMN)\\s+(' + QNAME + ')\\s+IS\\s+' + STR, 'gi');
+    var x, r1 = new RegExp('\\bCOMMENT\\s+ON\\s+(TABLE|COLUMN)\\s+(' + QNAME + ')\\s+IS\\s+' + str, 'gi');
     while ((x = r1.exec(s))) {
-      var ids = idParts(x[2]).map(unq), txt = sqlString(x[4]);
-      if (/table/i.test(x[1])) { var tt = find(ids[ids.length - 1]); if (tt) tt.comment = txt; }
+      var ids = idParts(x[2]).map(unq), txt = sqlString(x[4], bs);
+      if (/table/i.test(x[1])) { var tt = find(ids); if (tt) tt.comment = txt; }
       else if (ids.length > 1) {
-        var ct = find(ids[ids.length - 2]);
+        var ct = find(ids.slice(0, -1));
         if (ct) ct.columns.forEach(function (c) { if (c.name.toLowerCase() === ids[ids.length - 1].toLowerCase()) c.comment = txt; });
       }
     }
     var r2 = new RegExp('\\bALTER\\s+TABLE\\s+(?:ONLY\\s+)?(' + QNAME + ')\\s+(?:WITH\\s+(?:NO)?CHECK\\s+)?ADD\\s*\\(?\\s*(?:CONSTRAINT\\s+' + ID + '\\s+)?PRIMARY\\s+KEY\\b[^(;]*\\(([^)]*)\\)', 'gi');
-    while ((x = r2.exec(s))) { var at = find(lastId(x[1])); if (at) markPk(at, idList(x[2])); }
-    return { tables: tables, warnings: warnings, dialect: detect(s) };
+    while ((x = r2.exec(s))) { var at = find(idParts(x[1]).map(unq)); if (at) markPk(at, idList(x[2], bs)); }
+    return { tables: tables, warnings: warnings, dialect: detect(s, tables, bs) };
   }
-  function detect(s) {
-    if (/\bAUTO_INCREMENT\b|\bENGINE\s*=|`/i.test(s)) return 'mysql';
-    if (/\bN?VARCHAR2\b|\bNUMBER\b|\bSYSDATE\b/i.test(s)) return 'oracle';
-    if (/\bIDENTITY\s*\(|\bDATETIME2\b|\bCLUSTERED\b|\bGETDATE\b|\[dbo\]/i.test(s)) return 'mssql';
-    if (/\b(BIG|SMALL)?SERIAL\b|\bTIMESTAMPTZ\b|\bJSONB\b|\bBYTEA\b|\bCHARACTER\s+VARYING\b|\bnextval\b|\bGENERATED\b.*\bAS\s+IDENTITY\b/i.test(s)) return 'postgres';
+  function detect(s, tables, bs) {
+    var bare = stripStrings(s, bs);
+    var hasType = function (re) { return tables.some(function (t) { return t.columns.some(function (c) { return re.test(c.type); }); }); };
+    if (/\bAUTO_INCREMENT\b|\bENGINE\s*=|`/i.test(bare)) return 'mysql';
+    if (/\bIDENTITY\s*\(|\bDATETIME2\b|\bCLUSTERED\b|\bGETDATE\s*\(|\[dbo\]/i.test(bare) || hasType(/^(DATETIME2|SMALLDATETIME|UNIQUEIDENTIFIER|MONEY|SMALLMONEY|IMAGE|NTEXT)$/)) return 'mssql';
+    if (/\bTIMESTAMPTZ\b|\bJSONB\b|\bBYTEA\b|\bCHARACTER\s+VARYING\b|\bnextval\s*\(/i.test(bare) || hasType(/^((BIG|SMALL)?SERIAL\d?|TIMESTAMPTZ|JSONB|BYTEA|BPCHAR)$/)) return 'postgres';
+    if (/\bN?VARCHAR2\b|\bSYSDATE\b/i.test(bare) || hasType(/^(N?VARCHAR2|NUMBER|BINARY_FLOAT|BINARY_DOUBLE)$/)) return 'oracle';
+    if (/\bGENERATED\b[\s\S]*?\bAS\s+IDENTITY\b/i.test(bare)) return 'postgres';
     return 'mysql';
   }
 
@@ -1319,20 +1372,22 @@ var Core = (function () {
 
   // 傳給自訂標籤的屬性值:標籤內會再用 c:out 跳脫,這裡只處理 JSP 語法
   function jspAttr(s) {
-    return oneLine(s).replace(/\\/g, '\\\\').replace(/"/g, '&quot;').replace(/([$#])\{/g, '\\$1{').replace(/<%/g, '<\\%').replace(/%>/g, '%\\>');
+    return oneLine(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/([$#])\{/g, '\\$1{').replace(/<%/g, '<\\%').replace(/%>/g, '%\\>');
   }
 
   /* ---------- 建立模型 ---------- */
   // 使用者可在欄位表格修改的預設值
   function columnDefaults(c, table, s, dialect) {
-    var ty = mapType(c, dialect, s.dateMode), low = c.name.toLowerCase();
+    var ty = mapType(c, dialect, s.dateMode), low = c.name.toLowerCase(), prop = camel(c.name);
     var audit = list(s.createCols).indexOf(low) >= 0 || list(s.updateCols).indexOf(low) >= 0, bin = ty.javaType === 'byte[]';
     return {
-      prop: camel(c.name), label: c.comment || c.name, javaType: ty.javaType,
+      prop: prop, label: c.comment || c.name, javaType: ty.javaType,
       list: !bin && !ty.longText, create: !audit && !bin && !c.pk && !c.identity, update: !audit && !bin && !c.pk && !c.identity,
-      search: !audit && !c.pk && !ty.longText && !ty.datePattern && /^(String|Integer|Long)$/.test(ty.javaType), locked: c.pk || c.identity || audit || bin, noSearch: bin || !!ty.datePattern
+      search: !audit && !c.pk && !ty.longText && !ty.datePattern && /^(String|Integer|Long)$/.test(ty.javaType) && prop !== 'page' && prop !== 'size',
+      locked: c.pk || c.identity || audit || bin, noSearch: bin || !!ty.datePattern
     };
   }
+  var JAVA_LANG = new Set('Object String Class System Long Integer Boolean Double Float Short Byte Character Number Enum Error Exception RuntimeException Throwable Thread Math Void Package Process Record'.split(' '));
   function entityName(table, s) {
     var n = table.name, hit = list(s.prefixes).filter(function (p) { return n.toLowerCase().indexOf(p) === 0 && n.length > p.length; })[0];
     return cap(camel(hit ? n.slice(hit.length) : n)).replace(/_$/, '');
@@ -1341,6 +1396,7 @@ var Core = (function () {
 
   function build(table, s, dialect, overrides) {
     var warnings = [], entity = entityName(table, s), W = function (x) { warnings.push(table.name + ':' + x); };
+    if (JAVA_LANG.has(entity)) W('實體類別名 ' + entity + ' 與 java.lang.' + entity + ' 重複,請調整資料表名稱或前綴');
     var pkCount = table.columns.filter(function (c) { return c.pk; }).length, noPk = !pkCount;
     if (noPk) { W('沒有主鍵,暫以第一個欄位 ' + table.columns[0].name + ' 當主鍵,請確認'); pkCount = 1; }
     var created = list(s.createCols), updated = list(s.updateCols);
@@ -1355,12 +1411,13 @@ var Core = (function () {
       var editable = !isPk && !c.identity && !isC && !isU && ty.javaType !== 'byte[]';
       var inCreate = editable && o.create, inUpdate = editable && o.update, form = inCreate || inUpdate;
       if (c.notNull && !inCreate && !isPk && !c.identity && !isC && !isU && !/\bDEFAULT\b/i.test(c.tail)) W(c.name + ' 是 NOT NULL 且無預設值,但不在新增表單上,INSERT 會失敗');
-      var bool = ty.javaType === 'Boolean', length = ty.length || null, req = c.notNull && form && !bool;
+      var bool = ty.javaType === 'Boolean', length = ty.length || null, req = c.notNull && form && !bool, search = o.search && !o.noSearch;
+      if (search && (o.prop === 'page' || o.prop === 'size')) W('查詢欄位 ' + o.prop + ' 與分頁參數 page / size 同名,請修改屬性名或取消查詢');
       return {
-        name: c.name, sqlName: sqlId(c.raw, dialect), prop: o.prop, accessor: accessor(o.prop), 
+        name: c.name, sqlName: sqlId(c.raw, dialect), keyColumn: dialect === 'oracle' && c.raw === c.name ? c.name.toUpperCase() : c.name, prop: o.prop, accessor: accessor(o.prop),
         comment: javaComment(c.comment || c.name), label: jspText(o.label), labelAttr: jspAttr(o.label), javaType: ty.javaType, jdbcType: ty.jdbcType, imp: ty.imp,
         javaTypeFull: ty.imp || 'java.lang.' + ty.javaType, datePattern: ty.datePattern || null, length: length,
-        isPk: isPk, identity: c.identity, sequenceBased: seq, generated: c.identity || seq, form: form, inCreate: inCreate, inUpdate: inUpdate, only: inCreate && !inUpdate ? 'create' : inUpdate && !inCreate ? 'update' : null, inList: o.list, search: o.search && !o.noSearch,
+        isPk: isPk, identity: c.identity, sequenceBased: seq, generated: c.identity || seq, form: form, inCreate: inCreate, inUpdate: inUpdate, only: inCreate && !inUpdate ? 'create' : inUpdate && !inCreate ? 'update' : null, inList: o.list, search: search,
         required: req, vNotNull: s.validation && ((req && inCreate && inUpdate) || (isPk && !c.identity && !seq)), vSize: !!(s.validation && length && (form || isPk)),
         isString: ty.javaType === 'String', isBoolean: bool, isLongText: !!ty.longText, isPlainInput: !bool && !ty.longText,
         isUtilDate: ty.javaType === 'Date', isBinary: ty.javaType === 'byte[]',
@@ -1421,21 +1478,44 @@ var Core = (function () {
 
   function generate(ddl, s, templates, overrides) {
     s = Object.assign({}, DEFAULTS, s);
-    var p = parse(ddl), dialect = s.dialect === 'auto' ? p.dialect : s.dialect, warnings = p.warnings.slice(), files = [], used = {};
+    var p = parse(ddl, s.dialect), dialect = s.dialect === 'auto' ? p.dialect : s.dialect, warnings = p.warnings.slice(), files = [], used = {};
     if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(s.basePackage)) warnings.push('Base package 格式不正確');
     p.tables.forEach(function (t) {
-      var b = build(t, s, dialect, (overrides || {})[t.name]);
+      var ov = (overrides || {})[t.fullName] || (overrides || {})[t.name];
+      var b = build(t, s, dialect, ov);
       warnings = warnings.concat(b.warnings);
       templates.filter(function (tp) { return !tp.shared; }).forEach(function (tp) {
         try {
           var path = render(tp.path, b.model).trim(), body = render(tp.body, b.model);
-          // 沒用到的 import 不輸出
-          if (/\.java$/.test(path)) body = body.replace(/^import (?:[\w.]+\.)(\w+);\n/gm, function (line, cls) {
-            return new RegExp('\\b' + cls + '\\b').test(body.replace(/^import .*$/gm, '')) ? line : '';
-          });
+          if (/\.java$/.test(path)) {
+            // 實體類別名與註解撞名時改用全限定名,避免 import 衝突
+            [
+              ['org.springframework.stereotype.Service', 'Service'],
+              ['org.springframework.stereotype.Controller', 'Controller'],
+              ['org.apache.ibatis.annotations.Param', 'Param']
+            ].forEach(function (pair) {
+              var fqcn = pair[0], simple = pair[1];
+              if (b.model.entity === simple && body.indexOf('import ' + fqcn + ';') >= 0 && body.indexOf('import ' + b.model.basePackage + '.entity.' + simple + ';') >= 0) {
+                body = body.replace(new RegExp('^import ' + fqcn.replace(/\./g, '\\.') + ';\\r?\\n', 'm'), '')
+                  .replace(new RegExp('@' + simple + '\\b', 'g'), '@' + fqcn);
+              }
+            });
+            // 沒用到的 import 不輸出(忽略註解與字串內的同名文字)
+            var codeOnly = body.replace(/^import .*$/gm, '').replace(/\/\*[\s\S]*?\*\/|\/\/.*|"(?:\\.|[^"\\])*"/g, '');
+            body = body.replace(/^import (?:[\w.]+\.)(\w+);\r?\n/gm, function (line, cls) {
+              return new RegExp('\\b' + cls + '\\b').test(codeOnly) ? line : '';
+            });
+            var decl = (body.match(/\bpublic\s+(?:class|interface)\s+(\w+)\b/) || [])[1], impSeen = {};
+            body.replace(/^import ([\w.]+\.(\w+));/gm, function (_, fqcn, cls) {
+              if ((impSeen[cls] && impSeen[cls] !== fqcn) || cls === decl) {
+                warnings.push(t.name + ':' + path.split('/').pop() + ' 的類別名 ' + cls + ' 與 import 衝突,請調整資料表名稱或前綴');
+              }
+              impSeen[cls] = fqcn;
+            });
+          }
           if (used[path]) { warnings.push('路徑重複,已略過:' + path); return; }
           used[path] = 1;
-          files.push({ path: path, content: body, table: t.name, id: tp.id });
+          files.push({ path: path, content: body, table: t.fullName, id: tp.id });
         } catch (e) { warnings.push('模板 ' + tp.id + ':' + e.message); }
       });
     });
@@ -1499,7 +1579,7 @@ var Core = (function () {
     if ($('ddl').value.trim() && !out.tables.length) msgs.push('找不到可解析的 CREATE TABLE');
     msgs.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; w.appendChild(li); });
     options($('fileSel'), out.files.map(function (f) { return [f.path, f.table + ' / ' + f.path.split('/').pop()]; }));
-    options($('tableSel'), out.tables.map(function (t) { return [t.name, t.name]; }));
+    options($('tableSel'), out.tables.map(function (t) { return [t.fullName, t.fullName]; }));
     $('colSection').hidden = !out.tables.length;
     $('zip').disabled = $('copy').disabled = !out.files.length;
     showFile(); if (!keepGrid) showCols();
@@ -1508,15 +1588,15 @@ var Core = (function () {
   function showFile() { var f = current(); $('code').textContent = f ? f.content : '貼上 CREATE TABLE 後,這裡會顯示產出的程式碼。'; }
   function showCols() {
     var body = $('cols'); body.textContent = '';
-    var t = out.tables.filter(function (x) { return x.name === $('tableSel').value; })[0]; if (!t) return;
+    var t = out.tables.filter(function (x) { return x.fullName === $('tableSel').value; })[0]; if (!t) return;
     t.columns.forEach(function (c) {
-      var d = Object.assign(Core.columnDefaults(c, t, settings, out.dialect), (overrides[t.name] || {})[c.name]), tr = document.createElement('tr');
+      var d = Object.assign(Core.columnDefaults(c, t, settings, out.dialect), (overrides[t.fullName] || {})[c.name]), tr = document.createElement('tr');
       function td(x) { var e = document.createElement('td'); if (typeof x === 'string') e.textContent = x; else e.appendChild(x); tr.appendChild(e); }
       function input(key, type) {
         var i = document.createElement('input'); i.type = type; i.setAttribute('aria-label', c.name + ' ' + key);
         if (type === 'checkbox') { i.checked = d[key]; i.disabled = key === 'create' || key === 'update' ? d.locked : key === 'search' && d.noSearch; } else i.value = d[key];
         i.addEventListener('input', function () {
-          var o = overrides[t.name] = overrides[t.name] || {}; o = o[c.name] = o[c.name] || {};
+          var o = overrides[t.fullName] = overrides[t.fullName] || {}; o = o[c.name] = o[c.name] || {};
           o[key] = type === 'checkbox' ? i.checked : i.value.trim();
           if (type !== 'checkbox' && !o[key]) delete o[key];
           refresh(true);
@@ -1578,7 +1658,7 @@ var Core = (function () {
       custom = next; save();
       document.querySelectorAll('[data-s]').forEach(function (e) { if (e.type === 'checkbox') e.checked = settings[e.dataset.s]; else e.value = settings[e.dataset.s]; });
       showTpl(); refresh();
-    }).catch(function () { var li = document.createElement('li'); li.textContent = '設定檔格式不正確,未匯入'; $('warnings').appendChild(li); });
+    }).catch(function () { refresh(); var li = document.createElement('li'); li.textContent = '設定檔格式不正確,未匯入'; $('warnings').appendChild(li); });
   };
   mode(false); showTpl(); refresh();
 })();
